@@ -1,0 +1,93 @@
+name: resto-manager
+
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: root_dev_secret
+      MYSQL_DATABASE: resto_manager
+      MYSQL_USER: resto
+      MYSQL_PASSWORD: resto_dev_secret
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -proot_dev_secret --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    working_dir: /var/www
+    volumes:
+      - .:/var/www
+      - app_vendor:/var/www/vendor
+    environment:
+      APP_ENV: local
+      APP_DEBUG: "true"
+      APP_URL: http://127.0.0.1:8100
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_DATABASE: resto_manager
+      DB_USERNAME: resto
+      DB_PASSWORD: resto_dev_secret
+      SESSION_DRIVER: redis
+      SESSION_ENCRYPT: "false"
+      SESSION_SECURE_COOKIE: "false"
+      CACHE_STORE: redis
+      QUEUE_CONNECTION: redis
+      REDIS_CLIENT: predis
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ""
+      FILESYSTEM_DISK: local
+      MAIL_MAILER: log
+      RESTO_DEMO_SEED: "true"
+      SANCTUM_STATEFUL_DOMAINS: 127.0.0.1:8100,localhost:8100
+    ports:
+      - "8100:8000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: >
+      sh -c '
+        if [ ! -f .env ]; then cp .env.example .env; fi;
+        composer install --no-interaction --prefer-dist;
+        if ! grep -Eq "^APP_KEY=base64:.+$" .env; then php artisan key:generate --force --no-interaction; fi;
+        php artisan migrate --seed --force --no-interaction;
+        php artisan serve --host=0.0.0.0 --port=8000 --no-interaction
+      '
+
+  vite:
+    image: node:26-alpine
+    working_dir: /var/www
+    volumes:
+      - .:/var/www
+      - node_modules:/var/www/node_modules
+    environment:
+      CHOKIDAR_USEPOLLING: "true"
+    ports:
+      - "5173:5173"
+    command: sh -c "npm install --no-audit --no-fund && npm run dev -- --host 0.0.0.0"
+
+volumes:
+  mysql_data:
+  app_vendor:
+  node_modules:

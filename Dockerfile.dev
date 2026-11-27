@@ -1,0 +1,28 @@
+FROM php:8.4-cli-alpine
+
+RUN apk add --no-cache \
+        git \
+        unzip \
+        curl-dev \
+        libzip-dev \
+        icu-dev \
+        oniguruma-dev \
+        freetype-dev \
+        libjpeg-turbo-dev \
+        libpng-dev \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg \
+    && docker-php-ext-install -j"$(nproc)" \
+        pdo_mysql \
+        mbstring \
+        zip \
+        intl \
+        bcmath \
+        gd \
+        opcache \
+        pcntl
+
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+WORKDIR /var/www
+
+CMD ["php", "-v"]
