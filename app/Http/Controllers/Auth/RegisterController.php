@@ -22,7 +22,10 @@ class RegisterController extends Controller
             return redirect()->route('dashboard');
         }
 
-        return Inertia::render('Auth/Register');
+        return Inertia::render('Auth/Register', [
+            'googleEnabled' => GoogleAuthController::isEnabled(),
+            'googleUrl' => route('google.redirect'),
+        ]);
     }
 
     public function store(

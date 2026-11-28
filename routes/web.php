@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\AttendanceController;
+use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\CashController;
@@ -34,12 +35,23 @@ use App\Http\Controllers\TeamController;
 use App\Http\Controllers\TenantSwitchController;
 use App\Http\Controllers\TransferController;
 use App\Http\Controllers\TreasuryController;
+use App\Http\Controllers\TrialController;
 use App\Http\Controllers\WelcomeController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [WelcomeController::class, 'index'])->name('home');
+Route::get('/essai', [TrialController::class, 'index'])->name('trial.index');
 
 Route::middleware('guest')->group(function (): void {
+    Route::post('/essai/prepare', [TrialController::class, 'prepare'])->name('trial.prepare');
+    Route::get('/auth/google', [GoogleAuthController::class, 'redirect'])->name('google.redirect');
+    Route::get('/auth/google/callback', [GoogleAuthController::class, 'callback'])
+        ->middleware('throttle:registration')
+        ->name('google.callback');
+    Route::get('/auth/google/complete', [GoogleAuthController::class, 'completionForm'])->name('google.complete');
+    Route::post('/auth/google/complete', [GoogleAuthController::class, 'complete'])
+        ->middleware('throttle:registration')
+        ->name('google.complete.store');
     Route::get('/login', [LoginController::class, 'create'])->name('login');
     Route::post('/login', [LoginController::class, 'store'])->name('login.store');
     Route::get('/register', [RegisterController::class, 'create'])->name('register');

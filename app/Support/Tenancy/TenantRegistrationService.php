@@ -16,6 +16,8 @@ use App\Models\TenantUser;
 use App\Models\User;
 use App\Models\UserEstablishmentRole;
 use App\Support\Audit\AuditLogger;
+use App\Support\Catalog\CatalogKeys;
+use App\Support\Settings\SettingCatalog;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -29,14 +31,15 @@ final class TenantRegistrationService
     /**
      * Crée un locataire autonome, son propriétaire et son premier établissement.
      *
-     * @param  array{name: string, company_name: string, email: string, password: string}  $data
+     * @param  array{name: string, company_name: string, email: string, password: string, draft?: array<string, mixed>}  $data
      * @return array{tenant: Tenant, user: User, membership: TenantUser, establishment: Establishment}
      */
     public function register(array $data): array
     {
         $email = Str::lower($data['email']);
+        $draft = isset($data['draft']) && is_array($data['draft']) ? $data['draft'] : [];
 
-        return $this->tenants->bypass(fn (): array => DB::transaction(function () use ($data, $email): array {
+        return $this->tenants->bypass(fn (): array => DB::transaction(function () use ($data, $email, $draft): array {
             $tenant = Tenant::query()->create([
                 'name' => $data['company_name'],
                 'slug' => $this->uniqueTenantSlug($data['company_name']),
@@ -106,6 +109,10 @@ final class TenantRegistrationService
                 description: 'Inscription libre : entreprise, établissement initial et compte propriétaire créés.',
             );
 
+            if ($draft !== []) {
+                $this->importDraft($tenant, $establishment, $draft);
+            }
+
             return compact('tenant', 'user', 'membership', 'establishment');
         }));
     }
@@ -137,6 +144,110 @@ final class TenantRegistrationService
         }
 
         return $roles;
+    }
+
+    /**
+     * Importe le brouillon configuré pendant l’essai, sans jamais écrire avant
+     * la création effective du locataire. Toutes les valeurs ont déjà été
+     * validées par TrialDraft côté serveur.
+     *
+     * @param  array<string, mixed>  $draft
+     */
+    private function importDraft(Tenant $tenant, Establishment $establishment, array $draft): void
+    {
+        $currencyCode = strtoupper((string) ($draft['currency_code'] ?? '')) ?: (string) config('resto.currency.code', 'XOF');
+        $timezone = (string) ($draft['timezone'] ?? '') ?: (string) config('resto.timezone', 'Africa/Abidjan');
+        $locale = (string) ($draft['locale'] ?? '') ?: (string) config('resto.locale', 'fr');
+
+        $establishment->forceFill(['currency' => $currencyCode, 'timezone' => $timezone])->save();
+        $tenant->forceFill(['currency' => $currencyCode, 'timezone' => $timezone, 'locale' => $locale])->save();
+
+        $unitIds = DB::table('units')->pluck('id', 'code');
+        $importedProducts = 0;
+
+        foreach (($draft['products'] ?? []) as $index => $product) {
+            if (! is_array($product)) {
+                continue;
+            }
+
+            $name = trim((string) ($product['name'] ?? ''));
+            $unitCode = strtoupper((string) ($product['unit_code'] ?? ''));
+
+            if ($name === '' || ! isset($unitIds[$unitCode])) {
+                continue;
+            }
+
+            $isService = (bool) ($product['is_service'] ?? false);
+            $slug = Str::slug($name).'-'.($index + 1);
+
+            $productId = DB::table('products')->insertGetId([
+                'tenant_id' => $tenant->getKey(),
+                'category_id' => null,
+                'base_unit_id' => (int) $unitIds[$unitCode],
+                'name' => $name,
+                'slug' => $slug !== '' ? $slug : 'produit-'.($index + 1),
+                'sku' => sprintf('ESS-%04d', $index + 1),
+                'description' => null,
+                'is_service' => $isService,
+                'track_stock' => $isService ? false : (bool) ($product['track_stock'] ?? true),
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            DB::table('product_prices')->insert([
+                'tenant_id' => $tenant->getKey(),
+                'product_id' => $productId,
+                'variant_id' => null,
+                'establishment_id' => $establishment->getKey(),
+                'currency_code' => $currencyCode,
+                'price_minor' => max(0, (int) ($product['price_minor'] ?? 0)),
+                'cost_minor' => null,
+                'tax_rate_id' => null,
+                'effective_at' => null,
+                'is_active' => true,
+                'price_scope_key' => CatalogKeys::priceScopeKey(null, $establishment->getKey(), $currencyCode, null),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            $importedProducts++;
+        }
+
+        $importedSettings = 0;
+
+        foreach (($draft['settings'] ?? []) as $key => $value) {
+            if (! is_string($key) || ! in_array($key, SettingCatalog::keys(), true)) {
+                continue;
+            }
+
+            $definition = SettingCatalog::definition($key);
+
+            DB::table('establishment_settings')->insert([
+                'tenant_id' => $tenant->getKey(),
+                'establishment_id' => $establishment->getKey(),
+                'key' => $key,
+                'value' => json_encode($value, JSON_THROW_ON_ERROR),
+                'value_type' => $definition['type'],
+                'group_name' => $definition['group'],
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            $importedSettings++;
+        }
+
+        $this->audit->log(
+            'trial.draft_imported',
+            $establishment,
+            [],
+            ['products' => $importedProducts, 'settings' => $importedSettings],
+            [
+                'tenant_id' => $tenant->getKey(),
+                'establishment_id' => $establishment->getKey(),
+            ],
+            'Brouillon de l’essai importé dans le nouvel espace.',
+        );
     }
 
     private function uniqueTenantSlug(string $companyName): string

@@ -182,6 +182,18 @@
     .animate-fade {
         animation: fade 260ms ease both;
     }
+
+    .animate-float {
+        animation: float 5s ease-in-out infinite;
+    }
+
+    .animate-steam {
+        animation: steam 3.2s ease-in-out infinite;
+    }
+
+    .animate-order-flow {
+        animation: order-flow 9s linear infinite;
+    }
 }
 
 @keyframes rise {
@@ -201,6 +213,37 @@
     }
     to {
         opacity: 1;
+    }
+}
+
+@keyframes float {
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+    50% {
+        transform: translateY(-8px);
+    }
+}
+
+@keyframes steam {
+    0%,
+    100% {
+        opacity: 0.25;
+        transform: translateY(4px) scaleX(0.9);
+    }
+    50% {
+        opacity: 0.8;
+        transform: translateY(-5px) scaleX(1.05);
+    }
+}
+
+@keyframes order-flow {
+    from {
+        transform: translateX(0);
+    }
+    to {
+        transform: translateX(-50%);
     }
 }
 

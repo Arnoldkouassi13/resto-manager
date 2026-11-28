@@ -24,6 +24,7 @@ import {
     Sparkles,
     Store,
     Truck,
+    Utensils,
     Wallet,
 } from '@lucide/vue';
 
@@ -271,7 +272,21 @@ const steps: { number: string; icon: Component; title: string; text: string }[] 
                     </div>
 
                     <!-- Aperçu d’interface (illustration, aucune donnée réelle) -->
-                    <div class="animate-fade">
+                    <div class="animate-fade relative">
+                        <div class="animate-float absolute -left-4 -top-5 z-10 hidden items-center gap-2 rounded-xl border border-white/15 bg-brand-700 px-3 py-2 text-[11px] font-semibold text-white shadow-lift sm:inline-flex">
+                            <Utensils class="size-3.5 text-brand-200" />
+                            Nouvelle commande
+                            <span class="flex items-end gap-0.5" aria-hidden="true">
+                                <span class="animate-steam h-3 w-0.5 rounded-full bg-brand-200" />
+                                <span class="animate-steam h-4 w-0.5 rounded-full bg-brand-200" style="animation-delay: 400ms" />
+                                <span class="animate-steam h-2.5 w-0.5 rounded-full bg-brand-200" style="animation-delay: 800ms" />
+                            </span>
+                        </div>
+                        <div class="animate-float absolute -bottom-4 -right-3 z-10 hidden items-center gap-2 rounded-xl border border-line bg-raised px-3 py-2 text-[11px] font-semibold text-ink shadow-lift sm:inline-flex" style="animation-delay: 1.2s">
+                            <CheckCircle2 class="size-3.5 text-brand-600 dark:text-brand-400" />
+                            Stock mis à jour
+                        </div>
+
                         <div class="overflow-hidden rounded-2xl border border-white/15 bg-raised shadow-lift">
                             <div class="flex items-center gap-1.5 border-b border-line/80 px-4 py-3">
                                 <span class="size-2.5 rounded-full bg-rose-400/70" />
@@ -513,7 +528,7 @@ const steps: { number: string; icon: Component; title: string; text: string }[] 
                         <div>
                             <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-300">Tarifs</p>
                             <h2 class="mt-3 font-display text-3xl font-semibold tracking-tight text-white">
-                                À partir de <span class="text-brand-300">2 500 FCFA</span> / mois
+                                Gratuit pour commencer, puis <span class="text-brand-300">15 000 FCFA</span> / mois
                             </h2>
                             <p class="mt-3 max-w-xl text-sm leading-6 text-sidebar-muted">
                                 Prêt en quelques minutes, sans matériel à installer. Mobile money et caisse inclus.

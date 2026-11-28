@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
+import { Globe } from '@lucide/vue';
 import AppButton from '@/components/AppButton.vue';
 import AppInput from '@/components/AppInput.vue';
 
@@ -13,6 +14,8 @@ interface DemoAccount {
 defineProps<{
     demoAccounts: DemoAccount[];
     canResetPassword: boolean;
+    googleEnabled: boolean;
+    googleUrl: string;
 }>();
 
 const form = useForm({
@@ -81,6 +84,15 @@ function fill(account: DemoAccount): void {
                 Se connecter
             </AppButton>
         </form>
+
+        <a
+            v-if="googleEnabled"
+            :href="googleUrl"
+            class="mt-4 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-line bg-raised text-sm font-semibold text-ink shadow-soft transition hover:bg-muted-surface"
+        >
+            <Globe class="size-4" />
+            Continuer avec Google
+        </a>
 
         <div class="mt-4">
             <AppButton href="/register" variant="secondary" block size="lg">

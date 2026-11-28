@@ -25,6 +25,8 @@ class LoginController extends Controller
         return Inertia::render('Auth/Login', [
             'demoAccounts' => $this->demoAccounts(),
             'canResetPassword' => false,
+            'googleEnabled' => GoogleAuthController::isEnabled(),
+            'googleUrl' => route('google.redirect'),
         ]);
     }
 

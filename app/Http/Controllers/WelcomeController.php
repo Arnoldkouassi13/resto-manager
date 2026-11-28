@@ -18,7 +18,7 @@ final class WelcomeController extends Controller
         }
 
         return Inertia::render('Public/Welcome', [
-            'trialUrl' => route('register'),
+            'trialUrl' => route('trial.index'),
             'loginUrl' => route('login'),
         ]);
     }

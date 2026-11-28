@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Auth;
 
+use App\Support\Trials\TrialDraft;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -26,6 +27,8 @@ class RegisterRequest extends FormRequest
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')],
             'password' => ['required', 'string', 'min:8', 'max:255', 'confirmed'],
             'password_confirmation' => ['required', 'string'],
+            'draft' => ['nullable', 'array'],
+            ...TrialDraft::rules(),
         ];
     }
 
@@ -48,17 +51,21 @@ class RegisterRequest extends FormRequest
     }
 
     /**
-     * @return array{name: string, company_name: string, email: string, password: string}
+     * @return array{name: string, company_name: string, email: string, password: string, draft?: array<string, mixed>}
      */
     public function registrationData(): array
     {
         $validated = $this->validated();
+
+        /** @var array<string, mixed> $draft */
+        $draft = $this->input('draft', []);
 
         return [
             'name' => (string) $validated['name'],
             'company_name' => (string) $validated['company_name'],
             'email' => (string) $validated['email'],
             'password' => (string) $validated['password'],
+            ...(is_array($draft) && $draft !== [] ? ['draft' => TrialDraft::normalize($draft)] : []),
         ];
     }
 

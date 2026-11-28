@@ -5,7 +5,7 @@
  */
 
 const DATABASE_NAME = 'resto-manager-offline';
-const DATABASE_VERSION = 1;
+const DATABASE_VERSION = 2;
 
 export type OfflineSaleStatus = 'pending' | 'synced' | 'conflict' | 'failed';
 
@@ -48,6 +48,28 @@ export interface CachedProduct {
     unit_price_minor: number | null;
 }
 
+export interface TrialDraftProduct {
+    client_id: string;
+    name: string;
+    price_minor: number;
+    unit_code: string;
+    is_service: boolean;
+    track_stock: boolean;
+}
+
+export interface TrialDraft {
+    key: 'current';
+    company_name: string;
+    owner_name: string;
+    email: string;
+    currency_code: string;
+    timezone: string;
+    locale: string;
+    products: TrialDraftProduct[];
+    settings: Record<string, string | boolean>;
+    updated_at: string;
+}
+
 function openDatabase(): Promise<IDBDatabase> {
     return new Promise((resolve, reject) => {
         const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
@@ -67,6 +89,10 @@ function openDatabase(): Promise<IDBDatabase> {
 
             if (!database.objectStoreNames.contains('meta')) {
                 database.createObjectStore('meta', { keyPath: 'key' });
+            }
+
+            if (!database.objectStoreNames.contains('trial')) {
+                database.createObjectStore('trial', { keyPath: 'key' });
             }
         };
 
@@ -212,5 +238,48 @@ export async function setMeta(key: string, value: unknown): Promise<void> {
         };
         transaction.onerror = () => reject(transaction.error ?? new Error('Écriture des métadonnées impossible.'));
         transaction.onabort = () => reject(transaction.error ?? new Error('Écriture annulée.'));
+    });
+}
+
+export async function saveTrialDraft(draft: TrialDraft): Promise<void> {
+    const database = await openDatabase();
+
+    return new Promise((resolve, reject) => {
+        const transaction = database.transaction('trial', 'readwrite');
+        transaction.objectStore('trial').put(draft);
+        transaction.oncomplete = () => {
+            database.close();
+            resolve();
+        };
+        transaction.onerror = () => reject(transaction.error ?? new Error('Brouillon d’essai non enregistré.'));
+        transaction.onabort = () => reject(transaction.error ?? new Error('Brouillon d’essai non enregistré.'));
+    });
+}
+
+export async function getTrialDraft(): Promise<TrialDraft | undefined> {
+    const database = await openDatabase();
+
+    return new Promise((resolve, reject) => {
+        const transaction = database.transaction('trial', 'readonly');
+        const request = transaction.objectStore('trial').get('current');
+
+        request.onsuccess = () => resolve(request.result as TrialDraft | undefined);
+        request.onerror = () => reject(request.error ?? new Error('Brouillon d’essai illisible.'));
+        closeAfter(transaction, database);
+    });
+}
+
+export async function clearTrialDraft(): Promise<void> {
+    const database = await openDatabase();
+
+    return new Promise((resolve, reject) => {
+        const transaction = database.transaction('trial', 'readwrite');
+        transaction.objectStore('trial').delete('current');
+        transaction.oncomplete = () => {
+            database.close();
+            resolve();
+        };
+        transaction.onerror = () => reject(transaction.error ?? new Error('Brouillon d’essai non supprimé.'));
+        transaction.onabort = () => reject(transaction.error ?? new Error('Brouillon d’essai non supprimé.'));
     });
 }

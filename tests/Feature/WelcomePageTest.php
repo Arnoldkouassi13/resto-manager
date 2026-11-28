@@ -19,7 +19,7 @@ class WelcomePageTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Public/Welcome')
-                ->where('trialUrl', route('register'))
+                ->where('trialUrl', route('trial.index'))
                 ->where('loginUrl', route('login')));
     }
 
