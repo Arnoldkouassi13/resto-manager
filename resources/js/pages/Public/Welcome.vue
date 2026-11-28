@@ -218,6 +218,80 @@ const steps: { number: string; icon: Component; title: string; text: string }[] 
         text: 'Encaissez dès le premier jour et regardez vos chiffres se remplir.',
     },
 ];
+
+interface PricingTier {
+    name: string;
+    tagline: string;
+    price: string;
+    cadence: string;
+    limit: string;
+    featured?: boolean;
+    features: string[];
+}
+
+const pricingTiers: PricingTier[] = [
+    {
+        name: 'Gratuite',
+        tagline: 'Pour installer votre caisse et prendre vos premiers ordres.',
+        price: '0',
+        cadence: 'FCFA / mois',
+        limit: '1 établissement · 30 produits · 50 ventes / mois',
+        features: [
+            'Caisse et encaissements (espèces, carte, mobile money)',
+            'Catalogue de 30 produits avec prix',
+            '50 ventes et documents par mois',
+            'Rapports du jour',
+            '1 utilisateur et 1 établissement',
+            'Interface en français, montants en FCFA',
+        ],
+    },
+    {
+        name: '15 000',
+        tagline: 'Pour une boutique qui grandit et suit tout son stock.',
+        price: '15 000',
+        cadence: 'FCFA / mois',
+        limit: '3 établissements · 5 utilisateurs · ventes illimitées',
+        featured: true,
+        features: [
+            'Tout de l’offre Gratuite',
+            'Produits et ventes illimités',
+            'Stocks, inventaires et transferts',
+            'Fournisseurs, achats et réception marchandise',
+            'Dépenses et trésorerie',
+            'Livraisons, livreurs et ventes à crédit',
+            'Rapports avancés et 5 utilisateurs',
+            'Jusqu’à 3 établissements',
+        ],
+    },
+    {
+        name: 'Premium 35 000',
+        tagline: 'Pour un groupe multi-sites qui veut sa propre identité.',
+        price: '35 000',
+        cadence: 'FCFA / mois',
+        limit: 'Établissements et utilisateurs illimités',
+        features: [
+            'Tout de l’offre 15 000',
+            'Établissements et utilisateurs illimités',
+            'Nom de domaine personnalisé',
+            'API et intégrations tierces',
+            'Rôles et permissions avancés (46 permissions)',
+            'Mode hors ligne PWA et synchronisation',
+            'Journal d’audit complet',
+            'Support prioritaire',
+        ],
+    },
+];
+
+const includedEverywhere = [
+    'Ventes, devis et factures liés',
+    'Suivi des impayés et encaissements',
+    'Mobile money (Orange, MTN, Moov, Wave)',
+    'Équipe avec droits par rôle',
+    'Impression des tickets et bons',
+    'Tableaux de bord et rapports du jour',
+    'Données hébergées et sauvegardées',
+    'Prise en main en quelques minutes',
+];
 </script>
 
 <template>
@@ -264,7 +338,7 @@ const steps: { number: string; icon: Component; title: string; text: string }[] 
                         </div>
 
                         <ul class="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-[13px] text-sidebar-muted">
-                            <li v-for="item in ['Prêt en quelques minutes', 'Mobile money inclus', 'À partir de 2 500 FCFA / mois']" :key="item" class="inline-flex items-center gap-2">
+                            <li v-for="item in ['Prêt en quelques minutes', 'Mobile money inclus', 'Dès 0 FCFA, puis 15 000 FCFA / mois']" :key="item" class="inline-flex items-center gap-2">
                                 <CheckCircle2 class="size-4 text-brand-300" />
                                 {{ item }}
                             </li>
@@ -524,23 +598,75 @@ const steps: { number: string; icon: Component; title: string; text: string }[] 
             <section id="tarifs" class="scroll-mt-20 bg-sidebar text-sidebar-ink">
                 <div class="relative overflow-hidden">
                     <div class="absolute inset-0 bg-grid opacity-60" aria-hidden="true" />
-                    <div class="relative mx-auto flex max-w-7xl flex-col gap-8 px-5 py-14 sm:px-8 md:flex-row md:items-center md:justify-between lg:py-16">
-                        <div>
+                    <div class="relative mx-auto max-w-7xl px-5 py-14 sm:px-8 lg:py-20">
+                        <div class="mx-auto max-w-2xl text-center">
                             <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-300">Tarifs</p>
-                            <h2 class="mt-3 font-display text-3xl font-semibold tracking-tight text-white">
-                                Gratuit pour commencer, puis <span class="text-brand-300">15 000 FCFA</span> / mois
+                            <h2 class="mt-3 font-display text-3xl font-semibold tracking-tight text-white sm:text-4xl">
+                                Tarification <em class="not-italic text-brand-300">transparente</em>
                             </h2>
-                            <p class="mt-3 max-w-xl text-sm leading-6 text-sidebar-muted">
-                                Prêt en quelques minutes, sans matériel à installer. Mobile money et caisse inclus.
+                            <p class="mt-3 text-sm leading-6 text-sidebar-muted">
+                                Trois formules en FCFA, sans surprise. Commencez gratuitement et changez de formule quand votre entreprise grandit.
                             </p>
                         </div>
-                        <Link
-                            :href="trialUrl"
-                            class="inline-flex h-12 shrink-0 items-center gap-2 rounded-xl bg-accent-400 px-5 text-[15px] font-semibold text-accent-950 shadow-lift transition hover:bg-accent-300"
-                        >
-                            Commencer l’essai gratuit
-                            <ArrowRight class="size-4" />
-                        </Link>
+
+                        <div class="mt-12 grid items-stretch gap-5 lg:grid-cols-3">
+                            <article
+                                v-for="tier in pricingTiers"
+                                :key="tier.name"
+                                class="relative flex flex-col rounded-2xl border p-6 text-ink shadow-soft"
+                                :class="tier.featured ? 'border-brand-500 bg-brand-50 ring-1 ring-brand-500/40 dark:border-brand-400 dark:bg-brand-950/70 lg:-mt-3 lg:mb-3' : 'border-line/70 bg-raised'"
+                            >
+                                <span
+                                    v-if="tier.featured"
+                                    class="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-brand-500 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white shadow-lift"
+                                >
+                                    Le plus choisi
+                                </span>
+
+                                <h3 class="font-display text-lg font-semibold">{{ tier.name }}</h3>
+                                <p class="mt-2 min-h-10 text-[13px] leading-5 text-muted">{{ tier.tagline }}</p>
+
+                                <div class="mt-5 rounded-xl border border-line/70 bg-muted-surface/60 p-3">
+                                    <p class="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">Limite d’utilisation</p>
+                                    <p class="mt-1 text-[12px] font-semibold text-ink">{{ tier.limit }}</p>
+                                </div>
+
+                                <div class="mt-5 flex items-baseline gap-2 border-y border-line/70 py-4">
+                                    <span class="font-display text-4xl font-semibold tracking-tight">{{ tier.price }}</span>
+                                    <span class="text-[12px] text-muted">{{ tier.cadence }}</span>
+                                </div>
+
+                                <ul class="mt-5 flex-1 space-y-3">
+                                    <li v-for="feature in tier.features" :key="feature" class="flex items-start gap-2.5 text-[13px] leading-5 text-ink">
+                                        <CheckCircle2 class="mt-0.5 size-4 shrink-0 text-brand-500 dark:text-brand-400" />
+                                        {{ feature }}
+                                    </li>
+                                </ul>
+
+                                <Link
+                                    :href="trialUrl"
+                                    class="mt-7 inline-flex h-11 items-center justify-center gap-2 rounded-xl px-4 text-[13px] font-semibold transition"
+                                    :class="tier.featured ? 'bg-brand-500 text-white shadow-lift hover:bg-brand-600' : 'border border-line bg-raised text-ink shadow-soft hover:bg-muted-surface'"
+                                >
+                                    Essayer gratuitement
+                                    <ArrowRight class="size-4" />
+                                </Link>
+                            </article>
+                        </div>
+
+                        <div class="mt-12 rounded-2xl border border-white/15 bg-white/[0.06] p-6 sm:p-8">
+                            <h3 class="font-display text-lg font-semibold text-white">Inclus dans toutes les offres</h3>
+                            <ul class="mt-5 grid gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
+                                <li v-for="item in includedEverywhere" :key="item" class="flex items-start gap-2 text-[13px] leading-5 text-sidebar-muted">
+                                    <CheckCircle2 class="mt-0.5 size-4 shrink-0 text-brand-300" />
+                                    {{ item }}
+                                </li>
+                            </ul>
+                        </div>
+
+                        <p class="mt-6 text-center text-[12px] text-sidebar-muted">
+                            30 jours d’essai gratuit, sans carte bancaire. Résiliable à tout moment.
+                        </p>
                     </div>
                 </div>
             </section>
