@@ -45,7 +45,7 @@ onBeforeUnmount(() => {
                     Une gestion <em class="not-italic text-brand-700 dark:text-brand-400">pensée pour votre boutique</em>
                 </h2>
                 <p class="mt-4 text-[15px] leading-7 text-muted">
-                    28 secondes pour comprendre comment Resto Manager simplifie vos ventes, votre stock et vos livraisons.
+                    1 min 30 pour comprendre comment Resto Manager simplifie vos ventes, votre stock et vos livraisons, avec une voix off en français.
                 </p>
             </div>
 
@@ -70,7 +70,7 @@ onBeforeUnmount(() => {
                         <Play class="size-7 translate-x-0.5 fill-current" />
                     </span>
                     <span class="font-display text-xl font-semibold text-white sm:text-2xl">Découvrez Resto Manager</span>
-                    <span class="text-[12px] text-white/80">28 s · texte intégré en français</span>
+                    <span class="text-[12px] text-white/80">1 min 30 · voix off française · texte intégré</span>
                 </span>
 
                 <span class="absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 border-t border-white/20 bg-black/20 px-5 py-3 text-[11px] text-white/80">
@@ -117,7 +117,7 @@ onBeforeUnmount(() => {
 
             <div class="mt-3 flex flex-wrap items-center justify-between gap-3 px-1 sm:px-2">
                 <p class="text-[11px] leading-5 text-muted">
-                    Vidéo de présentation · 28 s · les écrans montrés sont une illustration.
+                    Vidéo de présentation · 1 min 31 · voix off française · les écrans montrés sont une illustration.
                 </p>
                 <Link
                     :href="trialUrl"
