@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
 import type { Component } from 'vue';
+import ExplainerVideo from '@/components/ExplainerVideo.vue';
 import {
     ArrowRight,
     Boxes,
@@ -521,6 +522,9 @@ const includedEverywhere = [
                     </div>
                 </div>
             </section>
+
+            <!-- Présentation animée -->
+            <ExplainerVideo :trial-url="trialUrl" />
 
             <!-- Boutique -->
             <section id="boutique" class="mx-auto max-w-7xl scroll-mt-20 px-5 py-16 sm:px-8 lg:py-24">
