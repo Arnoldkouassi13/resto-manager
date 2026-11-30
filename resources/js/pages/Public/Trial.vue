@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { computed, onMounted, ref, watch } from 'vue';
-import { ArrowRight, Globe, Plus, ShieldCheck, Sparkles, Trash2 } from '@lucide/vue';
+import { ArrowRight, Plus, ShieldCheck, Sparkles, Trash2 } from '@lucide/vue';
 import AppButton from '@/components/AppButton.vue';
 import AppInput from '@/components/AppInput.vue';
 import AppSelect from '@/components/AppSelect.vue';
+import GoogleButton from '@/components/GoogleButton.vue';
 import {
     clearTrialDraft,
     getTrialDraft,
@@ -183,7 +184,8 @@ function submitAccount(): void {
     });
 }
 
-function startGoogle(): void {
+function startGoogle(event: MouseEvent): void {
+    event.preventDefault();
     googlePreparing.value = true;
     showAccountModal.value = false;
     router.post(props.prepareUrl, { draft: payload() as unknown as Record<string, string> }, {
@@ -427,17 +429,15 @@ function restart(): void {
                     Votre brouillon sera transféré dans votre nouvel espace. Rien ne sera enregistré avant cette confirmation.
                 </p>
 
-                <a
-                    v-if="googleEnabled"
+                <GoogleButton
+                    class="mt-6"
+                    compact
                     :href="googleUrl"
-                    class="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-line bg-surface text-[14px] font-semibold text-ink shadow-soft transition hover:bg-muted-surface"
-                    @click.prevent="startGoogle"
-                >
-                    <Globe class="size-4" />
-                    Continuer avec Google
-                </a>
+                    :enabled="googleEnabled"
+                    @click="startGoogle"
+                />
 
-                <div v-if="googleEnabled" class="my-5 flex items-center gap-3 text-[11px] uppercase tracking-wide text-muted">
+                <div class="my-5 flex items-center gap-3 text-[11px] uppercase tracking-wide text-muted">
                     <span class="h-px flex-1 bg-line" />
                     ou avec votre e-mail
                     <span class="h-px flex-1 bg-line" />

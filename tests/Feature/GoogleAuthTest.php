@@ -10,6 +10,7 @@ use Database\Seeders\PermissionSeeder;
 use Database\Seeders\ReferenceDataSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class GoogleAuthTest extends TestCase
@@ -99,5 +100,40 @@ class GoogleAuthTest extends TestCase
             ->assertSessionHas('error');
 
         Http::assertNothingSent();
+    }
+
+    public function test_login_and_register_pages_offer_google_when_configured(): void
+    {
+        $this->get(route('login'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Auth/Login')
+                ->where('googleEnabled', true)
+                ->where('googleUrl', route('google.redirect')));
+
+        $this->get(route('register'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Auth/Register')
+                ->where('googleEnabled', true)
+                ->where('googleUrl', route('google.redirect')));
+    }
+
+    public function test_login_and_register_pages_mark_google_unavailable_without_credentials(): void
+    {
+        config()->set('services.google.client_id', null);
+        config()->set('services.google.client_secret', null);
+
+        $this->get(route('login'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Auth/Login')
+                ->where('googleEnabled', false));
+
+        $this->get(route('register'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Auth/Register')
+                ->where('googleEnabled', false));
     }
 }

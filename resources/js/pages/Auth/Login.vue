@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
-import { Globe } from '@lucide/vue';
 import AppButton from '@/components/AppButton.vue';
 import AppInput from '@/components/AppInput.vue';
+import GoogleButton from '@/components/GoogleButton.vue';
 
 interface DemoAccount {
     name: string;
@@ -85,14 +85,7 @@ function fill(account: DemoAccount): void {
             </AppButton>
         </form>
 
-        <a
-            v-if="googleEnabled"
-            :href="googleUrl"
-            class="mt-4 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-line bg-raised text-sm font-semibold text-ink shadow-soft transition hover:bg-muted-surface"
-        >
-            <Globe class="size-4" />
-            Continuer avec Google
-        </a>
+        <GoogleButton class="mt-4" :href="googleUrl" :enabled="googleEnabled" />
 
         <div class="mt-4">
             <AppButton href="/register" variant="secondary" block size="lg">
