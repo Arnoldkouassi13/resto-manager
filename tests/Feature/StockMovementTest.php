@@ -232,6 +232,45 @@ class StockMovementTest extends TestCase
         $this->assertSame(1.0, (float) DB::table('stock_levels')->where('id', $exit['stock_level_id'])->value('quantity'));
     }
 
+    public function test_reservation_converts_units_between_stock_levels_and_recipes(): void
+    {
+        $scenario = $this->buildRestaurantScenario();
+        $tenantId = (int) $scenario['tenant']->id;
+        $establishmentId = (int) $scenario['plateau']->id;
+        $productId = $this->createProduct($tenantId, 'KG');
+        $kilogramId = $this->unitId('KG');
+        $gramId = $this->unitId('G');
+
+        /** @var StockMovementService $movements */
+        $movements = app(StockMovementService::class);
+
+        $movements->record([
+            'tenant_id' => $tenantId,
+            'establishment_id' => $establishmentId,
+            'product_id' => $productId,
+            'unit_id' => $kilogramId,
+            'direction' => 'in',
+            'quantity' => 7,
+            'source_type' => 'manual',
+            'source_id' => 1,
+            'reference' => 'AJU-FARINE',
+        ]);
+
+        $reserved = $movements->reserve($tenantId, $establishmentId, $productId, null, $gramId, 300, 'CMD-FARINE');
+
+        $this->assertSame(300.0, $reserved['reserved_quantity']);
+        $this->assertSame(0.3, (float) DB::table('stock_levels')
+            ->where('id', $reserved['stock_level_id'])
+            ->value('reserved_quantity'));
+
+        $released = $movements->release($tenantId, $establishmentId, $productId, null, $gramId, 300, 'CMD-FARINE-ANNULEE');
+
+        $this->assertSame(0.0, $released['reserved_quantity']);
+        $this->assertSame(0.0, (float) DB::table('stock_levels')
+            ->where('id', $released['stock_level_id'])
+            ->value('reserved_quantity'));
+    }
+
     public function test_valuation_uses_lot_costs_then_price_history(): void
     {
         $scenario = $this->buildRestaurantScenario();

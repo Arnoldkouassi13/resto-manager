@@ -176,29 +176,59 @@ final class StockMovementService
         }
 
         return DB::transaction(function () use ($tenantId, $establishmentId, $productId, $variantId, $unitId, $quantity, $reference, $userId): array {
-            $level = $this->lockOrCreateLevel($tenantId, $establishmentId, $productId, $variantId, $unitId);
-            $available = (float) $level->quantity - (float) $level->reserved_quantity;
+            $levels = $this->lockedLevelsForProduct($tenantId, $establishmentId, $productId, $variantId);
 
-            if ($available + self::TOLERANCE < $quantity) {
+            $remaining = $quantity;
+            $firstLevelId = null;
+
+            foreach ($levels as $level) {
+                $factor = $this->units->convert((int) $level->unit_id, $unitId, 1.0);
+
+                if ($factor === null || $factor <= 0) {
+                    continue;
+                }
+
+                $availableInRequestedUnit = ((float) $level->quantity - (float) $level->reserved_quantity) * $factor;
+
+                if ($availableInRequestedUnit <= self::TOLERANCE) {
+                    continue;
+                }
+
+                $takeInRequestedUnit = min($remaining, $availableInRequestedUnit);
+                $takeInLevelUnit = $takeInRequestedUnit / $factor;
+
+                $level->reserved_quantity = (float) $level->reserved_quantity + $takeInLevelUnit;
+
+                DB::table('stock_levels')->where('id', $level->id)->update([
+                    'reserved_quantity' => $level->reserved_quantity,
+                    'updated_at' => now(),
+                ]);
+
+                $firstLevelId ??= (int) $level->id;
+                $remaining -= $takeInRequestedUnit;
+
+                if ($remaining <= self::TOLERANCE) {
+                    break;
+                }
+            }
+
+            if ($remaining > self::TOLERANCE) {
                 throw new InsufficientStockException('Stock disponible insuffisant pour la réservation.', [
                     'tenant_id' => $tenantId,
+                    'establishment_id' => $establishmentId,
                     'product_id' => $productId,
-                    'available' => $available,
+                    'variant_id' => $variantId,
+                    'unit_id' => $unitId,
+                    'available' => $quantity - $remaining,
                     'required' => $quantity,
+                    'reference' => $reference,
                 ]);
             }
 
-            $reserved = (float) $level->reserved_quantity + $quantity;
+            $reservedTotal = $this->reservedTotalInUnit($levels, $unitId);
 
-            DB::table('stock_levels')->where('id', $level->id)->update([
-                'reserved_quantity' => $reserved,
-                'updated_at' => now(),
-            ]);
-
-            $this->audit->log('stock.reserved', null, [
-                'reserved_quantity' => (float) $level->reserved_quantity,
-            ], [
-                'reserved_quantity' => $reserved,
+            $this->audit->log('stock.reserved', null, [], [
+                'reserved_quantity' => $reservedTotal,
                 'reference' => $reference,
             ], [
                 'tenant_id' => $tenantId,
@@ -208,8 +238,8 @@ final class StockMovementService
             ], 'Quantité réservée pour une commande.');
 
             return [
-                'stock_level_id' => (int) $level->id,
-                'reserved_quantity' => $reserved,
+                'stock_level_id' => $firstLevelId ?? 0,
+                'reserved_quantity' => $reservedTotal,
             ];
         });
     }
@@ -234,18 +264,46 @@ final class StockMovementService
         }
 
         return DB::transaction(function () use ($tenantId, $establishmentId, $productId, $variantId, $unitId, $quantity, $reference, $userId): array {
-            $level = $this->lockOrCreateLevel($tenantId, $establishmentId, $productId, $variantId, $unitId);
-            $reserved = max(0.0, (float) $level->reserved_quantity - $quantity);
+            $levels = $this->lockedLevelsForProduct($tenantId, $establishmentId, $productId, $variantId);
 
-            DB::table('stock_levels')->where('id', $level->id)->update([
-                'reserved_quantity' => $reserved,
-                'updated_at' => now(),
-            ]);
+            $remaining = $quantity;
+            $firstLevelId = null;
 
-            $this->audit->log('stock.released', null, [
-                'reserved_quantity' => (float) $level->reserved_quantity,
-            ], [
-                'reserved_quantity' => $reserved,
+            foreach ($levels as $level) {
+                $factor = $this->units->convert((int) $level->unit_id, $unitId, 1.0);
+
+                if ($factor === null || $factor <= 0) {
+                    continue;
+                }
+
+                $reservedInRequestedUnit = (float) $level->reserved_quantity * $factor;
+
+                if ($reservedInRequestedUnit <= self::TOLERANCE) {
+                    continue;
+                }
+
+                $takeInRequestedUnit = min($remaining, $reservedInRequestedUnit);
+                $takeInLevelUnit = $takeInRequestedUnit / $factor;
+
+                $level->reserved_quantity = max(0.0, (float) $level->reserved_quantity - $takeInLevelUnit);
+
+                DB::table('stock_levels')->where('id', $level->id)->update([
+                    'reserved_quantity' => $level->reserved_quantity,
+                    'updated_at' => now(),
+                ]);
+
+                $firstLevelId ??= (int) $level->id;
+                $remaining -= $takeInRequestedUnit;
+
+                if ($remaining <= self::TOLERANCE) {
+                    break;
+                }
+            }
+
+            $reservedTotal = $this->reservedTotalInUnit($levels, $unitId);
+
+            $this->audit->log('stock.released', null, [], [
+                'reserved_quantity' => $reservedTotal,
                 'reference' => $reference,
             ], [
                 'tenant_id' => $tenantId,
@@ -255,8 +313,8 @@ final class StockMovementService
             ], 'Réservation libérée.');
 
             return [
-                'stock_level_id' => (int) $level->id,
-                'reserved_quantity' => $reserved,
+                'stock_level_id' => $firstLevelId ?? 0,
+                'reserved_quantity' => $reservedTotal,
             ];
         });
     }
@@ -305,23 +363,7 @@ final class StockMovementService
         $productId = (int) $payload['product_id'];
         $unitId = (int) $payload['unit_id'];
 
-        $candidates = DB::table('stock_levels')
-            ->where('tenant_id', $tenantId)
-            ->where('establishment_id', $establishmentId)
-            ->where('product_id', $productId)
-            ->when($variantId === null, fn ($query) => $query->whereNull('variant_id'), fn ($query) => $query->where('variant_id', $variantId))
-            ->orderBy('id')
-            ->get();
-
-        $levels = [];
-
-        foreach ($candidates as $candidate) {
-            $locked = DB::table('stock_levels')->where('id', $candidate->id)->lockForUpdate()->first();
-
-            if ($locked !== null) {
-                $levels[] = $locked;
-            }
-        }
+        $levels = $this->lockedLevelsForProduct($tenantId, $establishmentId, $productId, $variantId);
 
         $remaining = $quantity;
         $weightedCost = 0.0;
@@ -515,6 +557,56 @@ final class StockMovementService
             (int) $payload['source_id'],
             (string) $payload['reference'],
         ]));
+    }
+
+    /**
+     * @param  array<int, object>  $levels
+     */
+    private function reservedTotalInUnit(array $levels, int $unitId): float
+    {
+        $total = 0.0;
+
+        foreach ($levels as $level) {
+            $factor = $this->units->convert((int) $level->unit_id, $unitId, 1.0);
+
+            if ($factor === null || $factor <= 0) {
+                continue;
+            }
+
+            $total += (float) $level->reserved_quantity * $factor;
+        }
+
+        return $total;
+    }
+
+    /**
+     * @return array<int, object>
+     */
+    private function lockedLevelsForProduct(
+        int $tenantId,
+        int $establishmentId,
+        int $productId,
+        ?int $variantId,
+    ): array {
+        $candidates = DB::table('stock_levels')
+            ->where('tenant_id', $tenantId)
+            ->where('establishment_id', $establishmentId)
+            ->where('product_id', $productId)
+            ->when($variantId === null, fn ($query) => $query->whereNull('variant_id'), fn ($query) => $query->where('variant_id', $variantId))
+            ->orderBy('id')
+            ->get();
+
+        $levels = [];
+
+        foreach ($candidates as $candidate) {
+            $locked = DB::table('stock_levels')->where('id', $candidate->id)->lockForUpdate()->first();
+
+            if ($locked !== null) {
+                $levels[] = $locked;
+            }
+        }
+
+        return $levels;
     }
 
     private function lockOrCreateLevel(
