@@ -20,7 +20,9 @@ use App\Http\Controllers\MfaController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OfflineController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\OrderRequestController;
 use App\Http\Controllers\PreparationController;
+use App\Http\Controllers\PublicOrderController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\RecipeController;
 use App\Http\Controllers\ReportController;
@@ -41,6 +43,14 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', [WelcomeController::class, 'index'])->name('home');
 Route::get('/essai', [TrialController::class, 'index'])->name('trial.index');
+
+Route::get('/commander/{establishment}', [PublicOrderController::class, 'show'])
+    ->name('public.order.show');
+Route::post('/commander/{establishment}', [PublicOrderController::class, 'store'])
+    ->middleware('throttle:public-ordering')
+    ->name('public.order.store');
+Route::get('/commander/{establishment}/demande/{token}', [PublicOrderController::class, 'confirmation'])
+    ->name('public.order.confirmation');
 
 Route::middleware('guest')->group(function (): void {
     Route::post('/essai/prepare', [TrialController::class, 'prepare'])->name('trial.prepare');
@@ -296,6 +306,13 @@ Route::middleware(['auth', 'active', 'tenant'])->group(function (): void {
             ->middleware('permission:sales.create')
             ->name('orders.split');
 
+        Route::post('/order-requests/{orderRequest}/accept', [OrderRequestController::class, 'accept'])
+            ->middleware('permission:orders.manage')
+            ->name('order-requests.accept');
+        Route::post('/order-requests/{orderRequest}/reject', [OrderRequestController::class, 'reject'])
+            ->middleware('permission:orders.manage')
+            ->name('order-requests.reject');
+
         Route::get('/deliveries', [DeliveryController::class, 'index'])
             ->middleware('permission:orders.view')
             ->name('deliveries.index');
@@ -387,6 +404,9 @@ Route::middleware(['auth', 'active', 'tenant'])->group(function (): void {
         Route::put('/settings', [SettingsController::class, 'update'])
             ->middleware('permission:settings.manage')
             ->name('settings.update');
+        Route::put('/settings/ordering', [SettingsController::class, 'updateOrdering'])
+            ->middleware('permission:settings.manage')
+            ->name('settings.ordering.update');
         Route::post('/settings/stations', [SettingsController::class, 'storeStation'])
             ->middleware('permission:settings.manage')
             ->name('settings.stations.store');

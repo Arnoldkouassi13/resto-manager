@@ -130,6 +130,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Commande client publique
+    |--------------------------------------------------------------------------
+    | QR de table, borne tactile et commande à emporter. Le paiement en ligne
+    | reste inactif tant qu’aucun prestataire n’est configuré.
+    */
+    'public_ordering' => [
+        'rate_limit_per_minute' => (int) env('RESTO_PUBLIC_ORDER_RATE_LIMIT', 20),
+        'online_payment_ready' => (bool) env('RESTO_ONLINE_PAYMENT_READY', false),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Démonstration locale uniquement
     |--------------------------------------------------------------------------
     */

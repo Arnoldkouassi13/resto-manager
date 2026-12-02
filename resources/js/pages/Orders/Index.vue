@@ -20,6 +20,7 @@ import AppInput from '@/components/AppInput.vue';
 import AppSelect from '@/components/AppSelect.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import { formatDateTime } from '@/lib/utils';
 import type { SharedPageProps } from '@/types';
 
 type Option = { value: string | number; label: string; disabled?: boolean };
@@ -79,6 +80,33 @@ interface ServerOption {
     name: string;
 }
 
+interface IncomingRequestItem {
+    product_name: string;
+    variant_name: string | null;
+    quantity: number;
+    unit_price_minor: number;
+    total_minor: number;
+    notes: string | null;
+}
+
+interface IncomingRequest {
+    id: number;
+    channel: string;
+    source: string;
+    status: string;
+    customer_name: string | null;
+    customer_phone: string | null;
+    notes: string | null;
+    total_minor: number;
+    currency_code: string;
+    payment_method: string;
+    payment_status: string;
+    table_code: string | null;
+    table_name: string | null;
+    created_at: string | null;
+    items: IncomingRequestItem[];
+}
+
 interface ServiceTable {
     id: number;
     code: string;
@@ -94,6 +122,7 @@ interface ServiceZone {
 const props = defineProps<{
     orders: OrderRow[];
     tickets: Record<string, PreparationTicket[]>;
+    incomingRequests: IncomingRequest[];
     products: ProductOption[];
     servers: ServerOption[];
     zones: ServiceZone[];
@@ -106,7 +135,7 @@ const page = usePage<SharedPageProps>();
 
 const { polling, start, stop } = usePoll(
     5000,
-    () => ({ only: ['orders', 'tickets', 'zones'] }),
+    () => ({ only: ['orders', 'tickets', 'zones', 'incomingRequests'] }),
     { mode: 'rest', background: 'pause' },
 );
 
@@ -119,6 +148,7 @@ const createForm = useForm({
 });
 
 const cancelReasons = ref<Record<number, string>>({});
+const requestReasons = ref<Record<number, string>>({});
 const noteDrafts = ref<Record<number, string>>({});
 const splitTarget = ref<OrderRow | null>(null);
 const splitCount = ref(2);
@@ -151,6 +181,12 @@ const channelLabels: Record<string, string> = {
     dine_in: 'Sur place',
     takeaway: 'À emporter',
     delivery: 'Livraison',
+};
+
+const sourceLabels: Record<string, string> = {
+    qr: 'QR de table',
+    kiosk: 'Borne comptoir',
+    web: 'En ligne',
 };
 
 const productOptions = computed<Option[]>(() => [
@@ -247,8 +283,19 @@ function cancelOrder(order: OrderRow): void {
     );
 }
 
-function changeServer(order: OrderRow, serverId: string | number): void {
+function acceptRequest(request: IncomingRequest): void {
+    router.post(`/order-requests/${request.id}/accept`, {}, { preserveScroll: true });
+}
+
+function rejectRequest(request: IncomingRequest): void {
     router.post(
+        `/order-requests/${request.id}/reject`,
+        { reason: requestReasons.value[request.id] ?? 'Demande refusée par le personnel' },
+        { preserveScroll: true },
+    );
+}
+
+function changeServer(order: OrderRow, serverId: string | number): void {    router.post(
         `/orders/${order.id}/server`,
         { server_id: serverId },
         { preserveScroll: true },
@@ -349,6 +396,82 @@ function submitSplit(): void {
         >
             {{ firstError }}
         </div>
+
+        <AppCard
+            v-if="props.can.manage"
+            title="Demandes client en attente"
+            :description="props.incomingRequests.length === 0
+                ? 'Les commandes QR, borne et à emporter arrivent ici avant d’être transformées en commandes.'
+                : `${props.incomingRequests.length} demande(s) à confirmer.`"
+            padding="none"
+            :tone="props.incomingRequests.length > 0 ? 'brand' : 'default'"
+        >
+            <div v-if="props.incomingRequests.length > 0" class="divide-y divide-line/80">
+                <article
+                    v-for="request in props.incomingRequests"
+                    :key="request.id"
+                    class="space-y-3 px-5 py-4 sm:px-6"
+                >
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div class="min-w-0 space-y-1.5">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <p class="font-display text-sm font-semibold text-ink">Demande #{{ request.id }}</p>
+                                <AppBadge variant="info">{{ sourceLabels[request.source] ?? request.source }}</AppBadge>
+                                <AppBadge variant="neutral">{{ channelLabels[request.channel] ?? request.channel }}</AppBadge>
+                                <AppBadge v-if="request.table_code" variant="brand">Table {{ request.table_code }}</AppBadge>
+                                <AppBadge :variant="request.payment_method === 'online' ? 'warning' : 'neutral'">
+                                    {{ request.payment_method === 'online' ? 'Paiement en ligne' : 'Paiement comptoir' }}
+                                </AppBadge>
+                            </div>
+                            <p class="text-xs leading-5 text-muted">
+                                <span v-if="request.customer_name">{{ request.customer_name }} · </span>
+                                {{ formatMinor(request.total_minor, request.currency_code) }}
+                                <span v-if="request.customer_phone"> · {{ request.customer_phone }}</span>
+                            </p>
+                            <p v-if="request.notes" class="text-xs leading-5 text-muted">{{ request.notes }}</p>
+                        </div>
+                        <p class="text-[11px] text-muted">{{ formatDateTime(request.created_at) }}</p>
+                    </div>
+
+                    <div class="rounded-xl border border-line/80 bg-muted-surface/40 px-3 py-2.5">
+                        <p
+                            v-for="(item, index) in request.items"
+                            :key="index"
+                            class="flex items-start justify-between gap-3 py-0.5 text-xs text-ink"
+                        >
+                            <span class="min-w-0">
+                                {{ item.quantity }} × {{ item.product_name }}
+                                <span v-if="item.variant_name" class="text-muted"> · {{ item.variant_name }}</span>
+                                <span v-if="item.notes" class="block text-[11px] text-muted">{{ item.notes }}</span>
+                            </span>
+                            <span class="shrink-0 font-semibold tabular-nums">{{ formatMinor(item.total_minor, request.currency_code) }}</span>
+                        </p>
+                    </div>
+
+                    <div class="grid items-end gap-2 sm:grid-cols-[1fr_auto_auto]">
+                        <AppInput
+                            v-model="requestReasons[request.id]"
+                            label="Motif si refus"
+                            placeholder="Ex. rupture de stock"
+                        />
+                        <AppButton size="sm" variant="danger" @click="rejectRequest(request)">
+                            <template #icon><X class="size-4" /></template>
+                            Refuser
+                        </AppButton>
+                        <AppButton size="sm" @click="acceptRequest(request)">
+                            <template #icon><Receipt class="size-4" /></template>
+                            Accepter et envoyer
+                        </AppButton>
+                    </div>
+                </article>
+            </div>
+            <EmptyState
+                v-else
+                :icon="ClipboardList"
+                title="Aucune demande en attente"
+                description="Activez la commande publique dans les paramètres pour recevoir les commandes QR, borne et à emporter."
+            />
+        </AppCard>
 
         <AppCard v-if="props.can.manage" title="Nouvelle commande" description="Les prix et les recettes sont figés à la prise de commande." padding="none">
             <div class="grid gap-4 border-b border-line/80 p-5 sm:p-6 xl:grid-cols-4">

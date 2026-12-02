@@ -222,6 +222,7 @@ final class TableService
                 'current_order_id' => null,
                 'name' => mb_substr($name, 0, 80),
                 'code' => mb_substr($code, 0, 40),
+                'public_token' => Str::random(48),
                 'capacity' => $capacity,
                 'position_x' => $payload['position_x'] ?? null,
                 'position_y' => $payload['position_y'] ?? null,

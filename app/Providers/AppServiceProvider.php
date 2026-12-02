@@ -64,5 +64,14 @@ class AppServiceProvider extends ServiceProvider
             return (new Limit('', (int) config('resto.security.register_max_attempts', 3), $seconds))
                 ->by('registration:'.$key);
         });
+
+        RateLimiter::for('public-ordering', function (Request $request): Limit {
+            $establishment = (string) $request->route('establishment');
+            $key = $establishment.'|'.$request->ip();
+
+            return Limit::perMinute(
+                max(1, (int) config('resto.public_ordering.rate_limit_per_minute', 20)),
+            )->by('public-ordering:'.$key);
+        });
     }
 }

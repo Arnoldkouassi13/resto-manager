@@ -7,6 +7,7 @@ namespace App\Http\Controllers;
 use App\Exceptions\InsufficientStockException;
 use App\Exceptions\ProductUnavailableException;
 use App\Support\Catalog\AvailabilityService;
+use App\Support\Ordering\PublicOrderingService;
 use App\Support\Service\OrderService;
 use App\Support\Service\StationTicketService;
 use App\Support\Service\TableService;
@@ -31,6 +32,7 @@ final class OrderController extends Controller
         private readonly TableService $tables,
         private readonly StationTicketService $stationTickets,
         private readonly AvailabilityService $availability,
+        private readonly PublicOrderingService $publicOrdering,
     ) {}
 
     public function index(Request $request, TenantContext $context): Response
@@ -166,6 +168,7 @@ final class OrderController extends Controller
         return Inertia::render('Orders/Index', [
             'orders' => $orders,
             'tickets' => $tickets,
+            'incomingRequests' => $this->publicOrdering->pendingRequests($tenantId, $establishmentId),
             'products' => $products,
             'servers' => $servers,
             'zones' => $this->tables->board($tenantId, $establishmentId),

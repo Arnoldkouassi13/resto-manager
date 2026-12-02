@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Support\Audit\AuditLogger;
+use App\Support\Ordering\PublicOrderingService;
+use App\Support\Ordering\QrCodeService;
 use App\Support\Settings\SettingCatalog;
 use App\Support\Settings\SettingService;
 use App\Support\Tenancy\TenantContext;
@@ -21,6 +23,8 @@ class SettingsController extends Controller
     public function __construct(
         private readonly SettingService $settings,
         private readonly AuditLogger $audit,
+        private readonly PublicOrderingService $ordering,
+        private readonly QrCodeService $qrCodes,
     ) {}
 
     public function index(Request $request, TenantContext $context): Response
@@ -44,6 +48,7 @@ class SettingsController extends Controller
             ->all();
 
         $stationNames = collect($stations)->pluck('name', 'id');
+        $establishmentId = (int) $establishment->getKey();
 
         $printers = DB::table('printers')
             ->where('tenant_id', $tenantId)
@@ -64,6 +69,44 @@ class SettingsController extends Controller
             ])
             ->all();
 
+        $orderingSettings = $this->ordering->settingsFor($tenantId, $establishmentId);
+        $publicOrderUrl = route('public.order.show', ['establishment' => $establishment->uuid]);
+
+        $orderingTables = DB::table('dining_tables')
+            ->leftJoin('service_zones', function ($join): void {
+                $join->on('service_zones.id', '=', 'dining_tables.zone_id')
+                    ->on('service_zones.tenant_id', '=', 'dining_tables.tenant_id');
+            })
+            ->where('dining_tables.tenant_id', $tenantId)
+            ->where('dining_tables.establishment_id', $establishmentId)
+            ->where('dining_tables.is_active', true)
+            ->orderBy('dining_tables.code')
+            ->get([
+                'dining_tables.id',
+                'dining_tables.code',
+                'dining_tables.name',
+                'service_zones.name as zone_name',
+            ])
+            ->map(function ($table) use ($tenantId, $establishmentId, $publicOrderUrl): array {
+                $token = $this->ordering->ensureTableToken(
+                    $tenantId,
+                    $establishmentId,
+                    (int) $table->id,
+                );
+
+                $url = $publicOrderUrl.'?table='.urlencode((string) $token);
+
+                return [
+                    'id' => (int) $table->id,
+                    'code' => (string) $table->code,
+                    'name' => (string) $table->name,
+                    'zone_name' => $table->zone_name,
+                    'url' => $url,
+                    'qr' => $this->qrCodes->dataUri($url, 240, 8),
+                ];
+            })
+            ->all();
+
         return Inertia::render('Settings/Index', [
             'settings' => $this->settings->all(),
             'catalog' => [
@@ -76,6 +119,12 @@ class SettingsController extends Controller
             ],
             'stations' => $stations,
             'printers' => $printers,
+            'ordering' => [
+                ...$orderingSettings,
+                'public_url' => $publicOrderUrl,
+                'tables' => $orderingTables,
+                'online_payment_ready' => (bool) config('resto.public_ordering.online_payment_ready', false),
+            ],
             'scopeDefault' => SettingCatalog::SCOPE_ESTABLISHMENT,
             'can' => [
                 'manage_settings' => $request->user()->hasPermission('settings.manage'),
@@ -110,6 +159,25 @@ class SettingsController extends Controller
         $this->settings->save($data['scope'], $data['key'], $value);
 
         return back()->with('success', 'Paramètre enregistré et audité.');
+    }
+
+    public function updateOrdering(Request $request, TenantContext $context): RedirectResponse
+    {
+        $tenantId = $context->requireTenantId();
+        $establishmentId = (int) $context->requireEstablishment()->getKey();
+
+        $data = $request->validate([
+            'is_enabled' => ['required', 'boolean'],
+            'table_ordering_enabled' => ['required', 'boolean'],
+            'counter_ordering_enabled' => ['required', 'boolean'],
+            'takeaway_ordering_enabled' => ['required', 'boolean'],
+            'online_payment_enabled' => ['required', 'boolean'],
+            'notice' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $this->ordering->saveSettings($tenantId, $establishmentId, $data);
+
+        return back()->with('success', 'Commande publique mise à jour et auditée.');
     }
 
     public function storeStation(Request $request, TenantContext $context): RedirectResponse

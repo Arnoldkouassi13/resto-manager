@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
 import { Head, useForm } from '@inertiajs/vue3';
-import { Check, ChefHat, Plus, Printer, Settings2 } from '@lucide/vue';
+import { Check, ChefHat, Copy, ExternalLink, Plus, Printer, QrCode, Settings2 } from '@lucide/vue';
 import AppBadge from '@/components/AppBadge.vue';
 import AppButton from '@/components/AppButton.vue';
 import AppCard from '@/components/AppCard.vue';
@@ -43,6 +43,27 @@ interface PrinterRow {
     is_active: boolean;
 }
 
+interface OrderingTable {
+    id: number;
+    code: string;
+    name: string;
+    zone_name: string | null;
+    url: string;
+    qr: string;
+}
+
+interface OrderingSettings {
+    is_enabled: boolean;
+    table_ordering_enabled: boolean;
+    counter_ordering_enabled: boolean;
+    takeaway_ordering_enabled: boolean;
+    online_payment_enabled: boolean;
+    notice: string | null;
+    public_url: string;
+    tables: OrderingTable[];
+    online_payment_ready: boolean;
+}
+
 const props = defineProps<{
     settings: SettingRow[];
     catalog: {
@@ -52,6 +73,7 @@ const props = defineProps<{
     };
     stations: StationRow[];
     printers: PrinterRow[];
+    ordering: OrderingSettings;
     scopeDefault: string;
     can: {
         manage_settings: boolean;
@@ -136,6 +158,17 @@ const printerForm = useForm({
     is_active: true,
 });
 
+const orderingForm = useForm({
+    is_enabled: props.ordering.is_enabled,
+    table_ordering_enabled: props.ordering.table_ordering_enabled,
+    counter_ordering_enabled: props.ordering.counter_ordering_enabled,
+    takeaway_ordering_enabled: props.ordering.takeaway_ordering_enabled,
+    online_payment_enabled: props.ordering.online_payment_enabled,
+    notice: props.ordering.notice ?? '',
+});
+
+const copiedUrl = ref<string | null>(null);
+
 const editingStationId = ref<number | null>(null);
 const editingPrinterId = ref<number | null>(null);
 
@@ -209,11 +242,30 @@ function submitPrinter(): void {
     });
 }
 
+function saveOrdering(): void {
+    orderingForm.put('/settings/ordering', {
+        preserveScroll: true,
+        onSuccess: () => {
+            copiedUrl.value = null;
+        },
+    });
+}
+
+async function copyUrl(url: string): Promise<void> {
+    try {
+        await navigator.clipboard.writeText(url);
+        copiedUrl.value = url;
+    } catch {
+        copiedUrl.value = null;
+    }
+}
+
 const firstError = computed(() => {
     const errors = [
         ...Object.values(settingForm.errors),
         ...Object.values(stationForm.errors),
         ...Object.values(printerForm.errors),
+        ...Object.values(orderingForm.errors),
     ].filter((error): error is string => typeof error === 'string' && error.length > 0);
 
     return errors[0] ?? null;
@@ -303,6 +355,179 @@ const firstError = computed(() => {
                     </div>
                 </div>
             </div>
+        </AppCard>
+
+        <AppCard
+            title="Commande client"
+            description="QR de table, borne tactile au comptoir et commande en ligne à emporter. Les demandes arrivent dans Commandes avant validation."
+            padding="none"
+        >
+            <div class="grid gap-6 border-b border-line/80 p-5 sm:p-6 lg:grid-cols-[1.1fr_0.9fr]">
+                <div class="space-y-4">
+                    <label class="flex items-start gap-3 rounded-xl border border-line px-3.5 py-3">
+                        <input
+                            v-model="orderingForm.is_enabled"
+                            type="checkbox"
+                            class="mt-0.5 size-4 rounded border-line"
+                            :disabled="!props.can.manage_settings"
+                        />
+                        <span>
+                            <span class="block text-[13px] font-semibold text-ink">Activer la commande publique</span>
+                            <span class="mt-0.5 block text-xs leading-5 text-muted">
+                                Désactivé par défaut. Aucun client ne peut commander tant que cette option est éteinte.
+                            </span>
+                        </span>
+                    </label>
+
+                    <div class="grid gap-3 sm:grid-cols-3">
+                        <label class="flex items-start gap-2 rounded-xl border border-line px-3 py-2.5 text-xs">
+                            <input
+                                v-model="orderingForm.table_ordering_enabled"
+                                type="checkbox"
+                                class="mt-0.5 size-4 rounded border-line"
+                                :disabled="!props.can.manage_settings"
+                            />
+                            <span class="font-medium text-ink">QR de table</span>
+                        </label>
+                        <label class="flex items-start gap-2 rounded-xl border border-line px-3 py-2.5 text-xs">
+                            <input
+                                v-model="orderingForm.counter_ordering_enabled"
+                                type="checkbox"
+                                class="mt-0.5 size-4 rounded border-line"
+                                :disabled="!props.can.manage_settings"
+                            />
+                            <span class="font-medium text-ink">Borne comptoir</span>
+                        </label>
+                        <label class="flex items-start gap-2 rounded-xl border border-line px-3 py-2.5 text-xs">
+                            <input
+                                v-model="orderingForm.takeaway_ordering_enabled"
+                                type="checkbox"
+                                class="mt-0.5 size-4 rounded border-line"
+                                :disabled="!props.can.manage_settings"
+                            />
+                            <span class="font-medium text-ink">À emporter</span>
+                        </label>
+                    </div>
+
+                    <label class="flex items-start gap-3 rounded-xl border border-dashed border-line px-3.5 py-3">
+                        <input
+                            v-model="orderingForm.online_payment_enabled"
+                            type="checkbox"
+                            class="mt-0.5 size-4 rounded border-line"
+                            :disabled="!props.can.manage_settings || !props.ordering.online_payment_ready"
+                        />
+                        <span>
+                            <span class="block text-[13px] font-semibold text-ink">Paiement en ligne</span>
+                            <span class="mt-0.5 block text-xs leading-5 text-muted">
+                                {{ props.ordering.online_payment_ready
+                                    ? 'Le prestataire est configuré : la demande est enregistrée en attente de paiement.'
+                                    : 'Affiché côté client mais inactif tant que les clés Wave, Orange Money ou carte ne sont pas fournies.' }}
+                            </span>
+                        </span>
+                    </label>
+
+                    <div>
+                        <label for="ordering-notice" class="mb-1.5 block text-[13px] font-semibold text-ink">
+                            Message clients
+                        </label>
+                        <textarea
+                            id="ordering-notice"
+                            v-model="orderingForm.notice"
+                            rows="2"
+                            maxlength="500"
+                            class="w-full rounded-xl border border-line bg-raised px-3 py-2 text-sm text-ink placeholder:text-muted/70 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                            :disabled="!props.can.manage_settings"
+                            placeholder="Ex. Temps de préparation estimé : 20 minutes."
+                        />
+                        <p v-if="orderingForm.errors.notice" class="mt-1 text-xs text-rose-600">{{ orderingForm.errors.notice }}</p>
+                    </div>
+
+                    <AppButton
+                        size="sm"
+                        :loading="orderingForm.processing"
+                        :disabled="!props.can.manage_settings"
+                        @click="saveOrdering"
+                    >
+                        <template #icon><Check class="size-4" /></template>
+                        Enregistrer la commande publique
+                    </AppButton>
+                </div>
+
+                <div class="space-y-3">
+                    <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Lien public</p>
+                    <div class="rounded-xl border border-line bg-muted-surface/40 px-3.5 py-3">
+                        <p class="break-all text-xs leading-5 text-ink">{{ props.ordering.public_url }}</p>
+                        <div class="mt-2 flex flex-wrap gap-2">
+                            <AppButton size="sm" variant="secondary" @click="copyUrl(props.ordering.public_url)">
+                                <template #icon><Copy class="size-3.5" /></template>
+                                {{ copiedUrl === props.ordering.public_url ? 'Copié' : 'Copier' }}
+                            </AppButton>
+                            <AppButton size="sm" variant="ghost" :href="props.ordering.public_url">
+                                <template #icon><ExternalLink class="size-3.5" /></template>
+                                Ouvrir
+                            </AppButton>
+                        </div>
+                    </div>
+                    <p class="text-xs leading-5 text-muted">
+                        Utilisez ce lien pour la borne tactile au comptoir ou la commande à emporter.
+                        Pour une table, scannez son QR ci-dessous.
+                    </p>
+                    <p class="text-[11px] leading-5 text-muted">
+                        {{ props.ordering.tables.length }} table(s) active(s) avec QR prêt à imprimer.
+                    </p>
+                </div>
+            </div>
+
+            <div v-if="props.ordering.tables.length > 0" class="grid gap-3 p-5 sm:grid-cols-2 sm:p-6 lg:grid-cols-3">
+                <div
+                    v-for="table in props.ordering.tables"
+                    :key="table.id"
+                    class="flex items-center gap-3 rounded-xl border border-line px-3 py-3"
+                >
+                    <img
+                        :src="table.qr"
+                        :alt="`QR de la table ${table.code}`"
+                        class="size-16 shrink-0 rounded-lg bg-white p-1"
+                        loading="lazy"
+                    />
+                    <div class="min-w-0 flex-1">
+                        <p class="truncate text-[13px] font-semibold text-ink">Table {{ table.code }}</p>
+                        <p class="truncate text-[11px] text-muted">
+                            {{ table.name }}<span v-if="table.zone_name"> · {{ table.zone_name }}</span>
+                        </p>
+                        <div class="mt-1.5 flex flex-wrap gap-1.5">
+                            <a
+                                :href="table.qr"
+                                :download="`qr-table-${table.code}.svg`"
+                                class="inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] font-medium text-ink hover:bg-muted-surface"
+                            >
+                                <QrCode class="size-3" aria-hidden="true" />
+                                SVG
+                            </a>
+                            <button
+                                type="button"
+                                class="inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] font-medium text-ink hover:bg-muted-surface"
+                                @click="copyUrl(table.url)"
+                            >
+                                <Copy class="size-3" aria-hidden="true" />
+                                {{ copiedUrl === table.url ? 'Copié' : 'Lien' }}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <EmptyState
+                v-else
+                :icon="QrCode"
+                title="Aucune table active"
+                description="Créez une table dans le plan de salle pour générer automatiquement son QR de commande."
+            />
+
+            <template #footer>
+                <p class="text-xs leading-5 text-muted">
+                    Les QR sont générés localement, sans service externe. Chaque changement de configuration est audité.
+                </p>
+            </template>
         </AppCard>
 
         <div class="grid gap-6 xl:grid-cols-2">

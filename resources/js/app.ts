@@ -7,6 +7,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import ErrorLayout from '@/layouts/ErrorLayout.vue';
 import MarketingLayout from '@/layouts/MarketingLayout.vue';
+import PublicOrderLayout from '@/layouts/PublicOrderLayout.vue';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Resto Manager';
 
@@ -18,6 +19,10 @@ void createInertiaApp({
             import.meta.glob<DefineComponent>('./pages/**/*.vue'),
         ),
     layout: (name) => {
+        if (name.startsWith('Public/Order')) {
+            return PublicOrderLayout;
+        }
+
         if (name.startsWith('Public/')) {
             return MarketingLayout;
         }
