@@ -48,8 +48,8 @@ final class ReportService
                 'stocks' => $this->stocks($tenantId, $establishmentId, $range),
                 'cash' => $this->cash($tenantId, $establishmentId, $range),
                 'purchases' => $this->purchases($tenantId, $establishmentId, $range),
-                'expenses' => $this->expenses($tenantId, $establishmentId, $range),
-                'treasury' => $this->treasury($tenantId, $establishmentId, $range),
+                'expenses' => $this->expenses($tenantId, $establishmentId, [$from, $to]),
+                'treasury' => $this->treasury($tenantId, $establishmentId, [$from, $to]),
             };
 
             $metadata = [

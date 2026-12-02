@@ -104,7 +104,7 @@ final class AlertService
                 $query->whereColumn('stock_levels.quantity', '<=', 'stock_levels.reserved_quantity');
             }, function ($query) use ($threshold): void {
                 $query->whereRaw('stock_levels.quantity - stock_levels.reserved_quantity > 0')
-                    ->whereRaw('stock_levels.quantity - stock_levels.reserved_quantity <= ?', [$threshold]);
+                    ->whereRaw('stock_levels.quantity - stock_levels.reserved_quantity <= CAST(? AS DECIMAL(14,3))', [$threshold]);
             })
             ->orderBy('stock_levels.id')
             ->limit(50)

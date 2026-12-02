@@ -121,7 +121,7 @@ class OrderServiceTest extends TestCase
             ->where('order_id', $result['order_id'])
             ->value('released_at'));
         $this->assertSame(3, DB::table('order_status_history')->where('order_id', $result['order_id'])->count());
-        $this->assertDatabaseHas('audit_logs', ['action' => 'stock.released']) ;
+        $this->assertDatabaseHas('audit_logs', ['action' => 'stock.released']);
     }
 
     public function test_full_transition_flow_updates_items_ticket_and_table(): void
@@ -333,4 +333,4 @@ class OrderServiceTest extends TestCase
         $context->setTenant($scenario['tenant']);
         $context->setEstablishment($scenario['plateau']);
     }
-};
+}

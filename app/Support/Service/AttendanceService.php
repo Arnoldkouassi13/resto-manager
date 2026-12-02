@@ -251,8 +251,9 @@ final class AttendanceService
                 ];
             }
 
-            $previousMinutes = (float) $attendance->worked_minutes;
-            $deltaMinutes = $newWorkedMinutes - $previousMinutes;
+            $previousMinutes = round((float) $attendance->worked_minutes, 2);
+            $newWorkedMinutes = round($newWorkedMinutes, 2);
+            $deltaMinutes = round($newWorkedMinutes - $previousMinutes, 2);
 
             if (abs($deltaMinutes) < 0.01) {
                 throw new InvalidArgumentException('La correction ne change pas le nombre de minutes.');

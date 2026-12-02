@@ -71,11 +71,18 @@ class DashboardIndicatorsTest extends TestCase
         $scenario = $this->buildRestaurantScenario();
         $fixtures = $this->createOperationalFixtures($scenario);
 
+        $notification = DB::table('notifications')
+            ->where('id', $fixtures['notification'])
+            ->first(['dedupe_key']);
+
+        $segments = explode(':', (string) $notification->dedupe_key);
+        $dedupeKey = implode(':', array_slice($segments, 0, 3)).':'.$scenario['cashier']->id;
+
         DB::table('notifications')
             ->where('id', $fixtures['notification'])
             ->update([
                 'user_id' => $scenario['cashier']->id,
-                'dedupe_key' => DB::raw("CONCAT(SUBSTRING_INDEX(dedupe_key, ':', 3), ':', ".(int) $scenario['cashier']->id.')'),
+                'dedupe_key' => $dedupeKey,
             ]);
 
         $this->actingAs($scenario['cashier'])
