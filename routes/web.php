@@ -407,6 +407,9 @@ Route::middleware(['auth', 'active', 'tenant'])->group(function (): void {
         Route::put('/settings/ordering', [SettingsController::class, 'updateOrdering'])
             ->middleware('permission:settings.manage')
             ->name('settings.ordering.update');
+        Route::get('/settings/ordering/qr-sheet', [SettingsController::class, 'qrSheet'])
+            ->middleware('permission:settings.manage')
+            ->name('settings.ordering.qr-sheet');
         Route::post('/settings/stations', [SettingsController::class, 'storeStation'])
             ->middleware('permission:settings.manage')
             ->name('settings.stations.store');

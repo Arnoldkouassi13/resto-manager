@@ -72,40 +72,7 @@ class SettingsController extends Controller
         $orderingSettings = $this->ordering->settingsFor($tenantId, $establishmentId);
         $publicOrderUrl = route('public.order.show', ['establishment' => $establishment->uuid]);
 
-        $orderingTables = DB::table('dining_tables')
-            ->leftJoin('service_zones', function ($join): void {
-                $join->on('service_zones.id', '=', 'dining_tables.zone_id')
-                    ->on('service_zones.tenant_id', '=', 'dining_tables.tenant_id');
-            })
-            ->where('dining_tables.tenant_id', $tenantId)
-            ->where('dining_tables.establishment_id', $establishmentId)
-            ->where('dining_tables.is_active', true)
-            ->orderBy('dining_tables.code')
-            ->get([
-                'dining_tables.id',
-                'dining_tables.code',
-                'dining_tables.name',
-                'service_zones.name as zone_name',
-            ])
-            ->map(function ($table) use ($tenantId, $establishmentId, $publicOrderUrl): array {
-                $token = $this->ordering->ensureTableToken(
-                    $tenantId,
-                    $establishmentId,
-                    (int) $table->id,
-                );
-
-                $url = $publicOrderUrl.'?table='.urlencode((string) $token);
-
-                return [
-                    'id' => (int) $table->id,
-                    'code' => (string) $table->code,
-                    'name' => (string) $table->name,
-                    'zone_name' => $table->zone_name,
-                    'url' => $url,
-                    'qr' => $this->qrCodes->dataUri($url, 240, 8),
-                ];
-            })
-            ->all();
+        $orderingTables = $this->orderingTables($tenantId, $establishmentId, $publicOrderUrl);
 
         return Inertia::render('Settings/Index', [
             'settings' => $this->settings->all(),
@@ -134,6 +101,28 @@ class SettingsController extends Controller
                 'tenant_name' => $tenant->name,
                 'establishment_name' => $establishment->name,
             ],
+        ]);
+    }
+
+    /**
+     * Planche de QR de table prête à imprimer pour la salle.
+     */
+    public function qrSheet(TenantContext $context): Response
+    {
+        $tenant = $context->requireTenant();
+        $establishment = $context->requireEstablishment();
+        $tenantId = $context->requireTenantId();
+        $establishmentId = (int) $establishment->getKey();
+        $publicOrderUrl = route('public.order.show', ['establishment' => $establishment->uuid]);
+
+        return Inertia::render('Print/QrSheet', [
+            'establishment' => [
+                'name' => $establishment->name,
+                'tenant_name' => $tenant->name,
+            ],
+            'tables' => $this->orderingTables($tenantId, $establishmentId, $publicOrderUrl),
+            'publicUrl' => $publicOrderUrl,
+            'backUrl' => route('settings.index'),
         ]);
     }
 
@@ -395,6 +384,47 @@ class SettingsController extends Controller
             'paper_size' => ['required', Rule::in(['58mm', '80mm'])],
             'is_active' => ['boolean'],
         ]);
+    }
+
+    /**
+     * @return array<int, array{id: int, code: string, name: string, zone_name: string|null, url: string, qr: string}>
+     */
+    private function orderingTables(int $tenantId, int $establishmentId, string $publicOrderUrl): array
+    {
+        return DB::table('dining_tables')
+            ->leftJoin('service_zones', function ($join): void {
+                $join->on('service_zones.id', '=', 'dining_tables.zone_id')
+                    ->on('service_zones.tenant_id', '=', 'dining_tables.tenant_id');
+            })
+            ->where('dining_tables.tenant_id', $tenantId)
+            ->where('dining_tables.establishment_id', $establishmentId)
+            ->where('dining_tables.is_active', true)
+            ->orderBy('dining_tables.code')
+            ->get([
+                'dining_tables.id',
+                'dining_tables.code',
+                'dining_tables.name',
+                'service_zones.name as zone_name',
+            ])
+            ->map(function ($table) use ($tenantId, $establishmentId, $publicOrderUrl): array {
+                $token = $this->ordering->ensureTableToken(
+                    $tenantId,
+                    $establishmentId,
+                    (int) $table->id,
+                );
+
+                $url = $publicOrderUrl.'?table='.urlencode((string) $token);
+
+                return [
+                    'id' => (int) $table->id,
+                    'code' => (string) $table->code,
+                    'name' => (string) $table->name,
+                    'zone_name' => $table->zone_name,
+                    'url' => $url,
+                    'qr' => $this->qrCodes->dataUri($url, 240, 8),
+                ];
+            })
+            ->all();
     }
 
     /**

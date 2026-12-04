@@ -475,6 +475,16 @@ const firstError = computed(() => {
                     <p class="text-[11px] leading-5 text-muted">
                         {{ props.ordering.tables.length }} table(s) active(s) avec QR prêt à imprimer.
                     </p>
+                    <a
+                        v-if="props.ordering.tables.length > 0"
+                        href="/settings/ordering/qr-sheet"
+                        target="_blank"
+                        rel="noopener"
+                        class="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-xs font-semibold text-ink hover:bg-muted-surface"
+                    >
+                        <Printer class="size-3.5" aria-hidden="true" />
+                        Imprimer les QR
+                    </a>
                 </div>
             </div>
 

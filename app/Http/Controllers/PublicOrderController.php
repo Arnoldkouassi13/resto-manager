@@ -195,7 +195,7 @@ final class PublicOrderController extends Controller
             ],
             'orderRequest' => $orderRequest,
             'menuUrl' => route('public.order.show', ['establishment' => $context['uuid']]),
-            'onlinePaymentReady' => false,
+            'onlinePaymentReady' => (bool) config('resto.public_ordering.online_payment_ready', false),
         ]);
     }
 

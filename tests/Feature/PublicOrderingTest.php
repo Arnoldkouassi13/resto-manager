@@ -293,6 +293,32 @@ class PublicOrderingTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['action' => 'order_request.settings_updated']);
     }
 
+    public function test_manager_can_open_printable_qr_sheet(): void
+    {
+        $scenario = $this->buildServiceScenario();
+
+        $this->actingAs($scenario['manager'])
+            ->get('/settings/ordering/qr-sheet')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Print/QrSheet')
+                ->where('establishment.name', $scenario['plateau']->name)
+                ->where('establishment.tenant_name', $scenario['tenant']->name)
+                ->where('publicUrl', route('public.order.show', ['establishment' => $scenario['plateau']->uuid]))
+                ->has('tables', 3)
+                ->where('tables.0.code', 'T01')
+                ->etc());
+    }
+
+    public function test_cashier_cannot_open_printable_qr_sheet(): void
+    {
+        $scenario = $this->buildServiceScenario();
+
+        $this->actingAs($scenario['cashier'])
+            ->get('/settings/ordering/qr-sheet')
+            ->assertStatus(403);
+    }
+
     public function test_cashier_cannot_change_public_ordering_settings(): void
     {
         $scenario = $this->buildServiceScenario();
