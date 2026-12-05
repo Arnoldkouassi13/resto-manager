@@ -319,6 +319,68 @@ class PublicOrderingTest extends TestCase
             ->assertStatus(403);
     }
 
+    public function test_kiosk_route_renders_full_screen_order_screen(): void
+    {
+        $scenario = $this->buildServiceScenario();
+        $this->enableOrdering($scenario);
+
+        $this->get('/borne/'.$scenario['plateau']->uuid)
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Public/Kiosk')
+                ->where('table', null)
+                ->where('orderRequest', null)
+                ->where('autoReturnSeconds', 30)
+                ->where('kioskUrl', route('public.order.kiosk', ['establishment' => $scenario['plateau']->uuid]))
+                ->has('channels', 2)
+                ->where('channels.0.value', 'dine_in')
+                ->where('channels.0.source', 'kiosk')
+                ->etc());
+    }
+
+    public function test_kiosk_route_is_unavailable_when_counter_ordering_is_disabled(): void
+    {
+        $scenario = $this->buildServiceScenario();
+        $this->enableOrdering($scenario, ['counter_ordering_enabled' => false]);
+
+        $this->get('/borne/'.$scenario['plateau']->uuid)
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Public/OrderUnavailable')
+                ->where('message', 'La borne de commande est désactivée.'));
+    }
+
+    public function test_kiosk_order_redirects_to_kiosk_confirmation(): void
+    {
+        $scenario = $this->buildServiceScenario();
+        $this->enableOrdering($scenario);
+
+        $response = $this->post('/commander/'.$scenario['plateau']->uuid, $this->payload($scenario, [
+            'source' => 'kiosk',
+            'channel' => 'dine_in',
+        ]));
+
+        $request = DB::table('order_requests')->first();
+
+        $this->assertNotNull($request);
+
+        $confirmationUrl = route('public.order.kiosk', [
+            'establishment' => $scenario['plateau']->uuid,
+            'confirmation' => $request->public_token,
+        ]);
+
+        $response->assertRedirect($confirmationUrl);
+
+        $this->get($confirmationUrl)
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Public/Kiosk')
+                ->where('orderRequest.id', (int) $request->id)
+                ->where('orderRequest.status', 'pending')
+                ->has('orderRequest.items', 1)
+                ->etc());
+    }
+
     public function test_cashier_cannot_change_public_ordering_settings(): void
     {
         $scenario = $this->buildServiceScenario();

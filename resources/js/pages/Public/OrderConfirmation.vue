@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import { Head, Link, usePoll } from '@inertiajs/vue3';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { Head, Link, router, usePoll } from '@inertiajs/vue3';
 import {
     BadgeCheck,
     ChefHat,
@@ -48,17 +48,62 @@ interface OrderRequestView {
     items: OrderRequestItem[];
 }
 
-const props = defineProps<{
-    establishment: {
-        uuid: string;
-        name: string;
-        phone: string | null;
-        currency_code: string;
-    };
-    orderRequest: OrderRequestView;
-    menuUrl: string;
-    onlinePaymentReady: boolean;
-}>();
+const props = withDefaults(
+    defineProps<{
+        establishment: {
+            uuid: string;
+            name: string;
+            phone: string | null;
+            currency_code: string;
+        };
+        orderRequest: OrderRequestView;
+        menuUrl: string;
+        onlinePaymentReady: boolean;
+        kiosk?: boolean;
+        kioskUrl?: string | null;
+        autoReturnSeconds?: number;
+    }>(),
+    {
+        kiosk: false,
+        kioskUrl: null,
+        autoReturnSeconds: 30,
+    },
+);
+
+const secondsLeft = ref(props.autoReturnSeconds);
+let countdownTimer: ReturnType<typeof setInterval> | null = null;
+
+function stopCountdown(): void {
+    if (countdownTimer !== null) {
+        clearInterval(countdownTimer);
+        countdownTimer = null;
+    }
+}
+
+function finish(): void {
+    if (props.kioskUrl) {
+        router.visit(props.kioskUrl);
+    }
+}
+
+onMounted(() => {
+    if (!props.kiosk || !props.kioskUrl) {
+        return;
+    }
+
+    countdownTimer = setInterval(() => {
+        secondsLeft.value -= 1;
+
+        if (secondsLeft.value <= 0) {
+            stopCountdown();
+            finish();
+        }
+    }, 1000);
+});
+
+onBeforeUnmount(stopCountdown);
+
+const returnUrl = computed(() => (props.kiosk ? (props.kioskUrl ?? props.menuUrl) : props.menuUrl));
 
 usePoll(
     7000,
@@ -112,7 +157,18 @@ function formatMinor(amount: number): string {
 <template>
     <Head :title="`Suivi de commande — ${establishment.name}`" />
 
-    <div class="mx-auto max-w-2xl space-y-6">
+    <div :class="kiosk ? 'mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6' : 'mx-auto max-w-2xl space-y-6'">
+        <div
+            v-if="kiosk"
+            class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-900 dark:border-brand-900 dark:bg-brand-950/40 dark:text-brand-100"
+            role="status"
+        >
+            <span class="font-medium">
+                Retour à l’accueil de la borne dans {{ secondsLeft }} s.
+            </span>
+            <AppButton size="sm" variant="secondary" @click="finish">Terminer maintenant</AppButton>
+        </div>
+
         <section class="overflow-hidden rounded-3xl border border-line bg-raised shadow-soft">
             <div class="space-y-3 bg-brand-700 px-5 py-6 text-brand-50 sm:px-7">
                 <p class="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-100/90">
@@ -175,7 +231,10 @@ function formatMinor(amount: number): string {
             role="status"
         >
             <Clock3 class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <span>Gardez cette page ouverte. Le statut change dès que le restaurant traite la demande.</span>
+            <span v-if="kiosk">
+                Votre demande est enregistrée. Présentez la référence #{{ orderRequest.id }} à la caisse pour le paiement.
+            </span>
+            <span v-else>Gardez cette page ouverte. Le statut change dès que le restaurant traite la demande.</span>
         </div>
 
         <div
@@ -229,9 +288,9 @@ function formatMinor(amount: number): string {
                         <ChefHat class="size-3.5" aria-hidden="true" />
                         {{ orderRequest.customer_name }}
                     </span>
-                    <Link :href="menuUrl" class="inline-flex items-center gap-1.5 font-semibold text-brand-700 hover:underline dark:text-brand-400">
+                    <Link :href="returnUrl" class="inline-flex items-center gap-1.5 font-semibold text-brand-700 hover:underline dark:text-brand-400">
                         <RotateCcw class="size-3.5" aria-hidden="true" />
-                        Commander autre chose
+                        {{ kiosk ? 'Nouvelle commande' : 'Commander autre chose' }}
                     </Link>
                 </div>
             </template>
@@ -243,7 +302,9 @@ function formatMinor(amount: number): string {
         </p>
 
         <div class="flex justify-center">
-            <AppButton :href="menuUrl" variant="ghost" size="sm">Retour au menu</AppButton>
+            <AppButton :href="returnUrl" variant="ghost" size="sm">
+                {{ kiosk ? 'Terminer' : 'Retour au menu' }}
+            </AppButton>
         </div>
     </div>
 </template>

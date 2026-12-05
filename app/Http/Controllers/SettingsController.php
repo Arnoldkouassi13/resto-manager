@@ -89,6 +89,7 @@ class SettingsController extends Controller
             'ordering' => [
                 ...$orderingSettings,
                 'public_url' => $publicOrderUrl,
+                'kiosk_url' => route('public.order.kiosk', ['establishment' => $establishment->uuid]),
                 'tables' => $orderingTables,
                 'online_payment_ready' => (bool) config('resto.public_ordering.online_payment_ready', false),
             ],

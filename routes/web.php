@@ -46,6 +46,8 @@ Route::get('/essai', [TrialController::class, 'index'])->name('trial.index');
 
 Route::get('/commander/{establishment}', [PublicOrderController::class, 'show'])
     ->name('public.order.show');
+Route::get('/borne/{establishment}', [PublicOrderController::class, 'kiosk'])
+    ->name('public.order.kiosk');
 Route::post('/commander/{establishment}', [PublicOrderController::class, 'store'])
     ->middleware('throttle:public-ordering')
     ->name('public.order.store');

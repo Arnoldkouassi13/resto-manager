@@ -6,6 +6,7 @@ import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import AppLayout from '@/layouts/AppLayout.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import ErrorLayout from '@/layouts/ErrorLayout.vue';
+import KioskLayout from '@/layouts/KioskLayout.vue';
 import MarketingLayout from '@/layouts/MarketingLayout.vue';
 import PrintLayout from '@/layouts/PrintLayout.vue';
 import PublicOrderLayout from '@/layouts/PublicOrderLayout.vue';
@@ -22,6 +23,10 @@ void createInertiaApp({
     layout: (name) => {
         if (name.startsWith('Print/')) {
             return PrintLayout;
+        }
+
+        if (name.startsWith('Public/Kiosk')) {
+            return KioskLayout;
         }
 
         if (name.startsWith('Public/Order')) {

@@ -29,6 +29,19 @@ final class PublicOrderController extends Controller
 
     public function show(Request $request, string $establishment): Response
     {
+        return $this->renderOrder($request, $establishment, false);
+    }
+
+    /**
+     * Borne tactile du comptoir : plein écran, sans QR de table.
+     */
+    public function kiosk(Request $request, string $establishment): Response
+    {
+        return $this->renderOrder($request, $establishment, true);
+    }
+
+    private function renderOrder(Request $request, string $establishment, bool $kiosk): Response
+    {
         $context = $this->resolveEstablishment($establishment);
         $settings = $context['settings'];
 
@@ -36,7 +49,11 @@ final class PublicOrderController extends Controller
             return $this->unavailable($context, 'La commande en ligne est momentanément fermée.');
         }
 
-        $tableToken = trim((string) $request->query('table', ''));
+        if ($kiosk && ! $settings['counter_ordering_enabled']) {
+            return $this->unavailable($context, 'La borne de commande est désactivée.');
+        }
+
+        $tableToken = $kiosk ? '' : trim((string) $request->query('table', ''));
         $table = null;
 
         if ($tableToken !== '') {
@@ -71,7 +88,7 @@ final class PublicOrderController extends Controller
             $context['currency_code'],
         );
 
-        return Inertia::render('Public/Order', [
+        $props = [
             'establishment' => [
                 'uuid' => $context['uuid'],
                 'name' => $context['name'],
@@ -86,6 +103,32 @@ final class PublicOrderController extends Controller
             'menu' => $menu,
             'onlinePaymentReady' => (bool) config('resto.public_ordering.online_payment_ready', false),
             'submitUrl' => route('public.order.store', ['establishment' => $context['uuid']]),
+        ];
+
+        if (! $kiosk) {
+            return Inertia::render('Public/Order', $props);
+        }
+
+        $orderRequest = null;
+        $confirmationToken = trim((string) $request->query('confirmation', ''));
+
+        if ($confirmationToken !== '') {
+            $orderRequest = $this->ordering->findRequestByToken(
+                $context['tenant_id'],
+                $context['id'],
+                $confirmationToken,
+            );
+
+            if ($orderRequest === null) {
+                abort(404);
+            }
+        }
+
+        return Inertia::render('Public/Kiosk', [
+            ...$props,
+            'kioskUrl' => route('public.order.kiosk', ['establishment' => $context['uuid']]),
+            'orderRequest' => $orderRequest,
+            'autoReturnSeconds' => 30,
         ]);
     }
 
@@ -164,12 +207,17 @@ final class PublicOrderController extends Controller
             ]);
         }
 
-        return redirect()
-            ->route('public.order.confirmation', [
+        $redirect = ($data['source'] ?? null) === 'kiosk'
+            ? redirect()->route('public.order.kiosk', [
+                'establishment' => $context['uuid'],
+                'confirmation' => $created['token'],
+            ])
+            : redirect()->route('public.order.confirmation', [
                 'establishment' => $context['uuid'],
                 'token' => $created['token'],
-            ])
-            ->with('success', 'Votre demande a bien été transmise au restaurant.');
+            ]);
+
+        return $redirect->with('success', 'Votre demande a bien été transmise au restaurant.');
     }
 
     public function confirmation(string $establishment, string $token): Response

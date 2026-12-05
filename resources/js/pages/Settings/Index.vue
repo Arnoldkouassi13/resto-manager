@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
 import { Head, useForm } from '@inertiajs/vue3';
-import { Check, ChefHat, Copy, ExternalLink, Plus, Printer, QrCode, Settings2 } from '@lucide/vue';
+import { Check, ChefHat, Copy, ExternalLink, MonitorSmartphone, Plus, Printer, QrCode, Settings2 } from '@lucide/vue';
 import AppBadge from '@/components/AppBadge.vue';
 import AppButton from '@/components/AppButton.vue';
 import AppCard from '@/components/AppCard.vue';
@@ -60,6 +60,7 @@ interface OrderingSettings {
     online_payment_enabled: boolean;
     notice: string | null;
     public_url: string;
+    kiosk_url: string;
     tables: OrderingTable[];
     online_payment_ready: boolean;
 }
@@ -466,6 +467,16 @@ const firstError = computed(() => {
                                 <template #icon><ExternalLink class="size-3.5" /></template>
                                 Ouvrir
                             </AppButton>
+                            <a
+                                v-if="props.ordering.counter_ordering_enabled"
+                                :href="props.ordering.kiosk_url"
+                                target="_blank"
+                                rel="noopener"
+                                class="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-xs font-semibold text-ink hover:bg-muted-surface"
+                            >
+                                <MonitorSmartphone class="size-3.5" aria-hidden="true" />
+                                Ouvrir la borne
+                            </a>
                         </div>
                     </div>
                     <p class="text-xs leading-5 text-muted">
