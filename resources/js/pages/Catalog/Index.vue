@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { Check, ChefHat, Euro, Package, Plus, Tag, Trash2 } from '@lucide/vue';
+import { Check, ChefHat, Euro, ImagePlus, Package, Plus, Tag, Trash2, X } from '@lucide/vue';
 import AppBadge from '@/components/AppBadge.vue';
 import AppButton from '@/components/AppButton.vue';
 import AppCard from '@/components/AppCard.vue';
@@ -49,6 +49,8 @@ interface ProductRow {
     name: string;
     slug: string;
     sku: string | null;
+    description: string | null;
+    image_url: string | null;
     is_service: boolean;
     track_stock: boolean;
     is_active: boolean;
@@ -109,6 +111,9 @@ const props = defineProps<{
 const editingCategoryId = ref<number | null>(null);
 const editingProductId = ref<number | null>(null);
 const editingVariantId = ref<number | null>(null);
+const productImagePreview = ref<string | null>(null);
+const productImageInput = ref<HTMLInputElement | null>(null);
+let previewObjectUrl: string | null = null;
 
 const categoryForm = useForm({
     name: '',
@@ -124,6 +129,8 @@ const productForm = useForm({
     slug: '',
     sku: '',
     description: '',
+    image: null as File | null,
+    remove_image: false,
     is_service: false,
     track_stock: true,
     is_active: true,
@@ -249,24 +256,89 @@ function editProduct(product: ProductRow): void {
     productForm.name = product.name;
     productForm.slug = product.slug;
     productForm.sku = product.sku ?? '';
-    productForm.description = '';
+    productForm.description = product.description ?? '';
+    productForm.image = null;
+    productForm.remove_image = false;
     productForm.is_service = product.is_service;
     productForm.track_stock = product.track_stock;
     productForm.is_active = product.is_active;
+    productImagePreview.value = product.image_url;
+    clearPreviewObjectUrl();
+
+    if (productImageInput.value) {
+        productImageInput.value.value = '';
+    }
 }
 
-function submitProduct(): void {
-    const onSuccess = () => {
-        editingProductId.value = null;
-        productForm.reset();
-    };
+function clearPreviewObjectUrl(): void {
+    if (previewObjectUrl !== null) {
+        URL.revokeObjectURL(previewObjectUrl);
+        previewObjectUrl = null;
+    }
+}
 
-    if (editingProductId.value !== null) {
-        productForm.put(`/catalog/products/${editingProductId.value}`, { preserveScroll: true, onSuccess });
+function selectProductImage(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+
+    productForm.image = file;
+    productForm.remove_image = false;
+    clearPreviewObjectUrl();
+
+    if (file !== null) {
+        previewObjectUrl = URL.createObjectURL(file);
+        productImagePreview.value = previewObjectUrl;
+
         return;
     }
 
-    productForm.post('/catalog/products', { preserveScroll: true, onSuccess });
+    productImagePreview.value = editingProductId.value === null
+        ? null
+        : (props.products.find((product) => product.id === editingProductId.value)?.image_url ?? null);
+}
+
+function removeProductImage(): void {
+    productForm.image = null;
+    productForm.remove_image = true;
+    productImagePreview.value = null;
+    clearPreviewObjectUrl();
+
+    if (productImageInput.value) {
+        productImageInput.value.value = '';
+    }
+}
+
+function resetProductForm(): void {
+    editingProductId.value = null;
+    productForm.reset();
+    productForm.image = null;
+    productForm.remove_image = false;
+    productImagePreview.value = null;
+    clearPreviewObjectUrl();
+
+    if (productImageInput.value) {
+        productImageInput.value.value = '';
+    }
+}
+
+onBeforeUnmount(clearPreviewObjectUrl);
+
+function submitProduct(): void {
+    const onSuccess = () => {
+        resetProductForm();
+    };
+
+    if (editingProductId.value !== null) {
+        productForm.put(`/catalog/products/${editingProductId.value}`, {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess,
+        });
+
+        return;
+    }
+
+    productForm.post('/catalog/products', { forceFormData: true, preserveScroll: true, onSuccess });
 }
 
 function editVariant(variant: VariantRow): void {
@@ -385,8 +457,17 @@ function remove(url: string): void {
             <div v-if="props.products.length > 0" class="divide-y divide-line/80">
                 <div v-for="product in props.products" :key="product.id" class="space-y-3 px-5 py-4 sm:px-6">
                     <div class="flex flex-wrap items-center gap-3">
-                        <Package class="size-4 shrink-0 text-muted" />
-                        <div class="min-w-0 flex-1">
+                        <img
+                            v-if="product.image_url"
+                            :src="product.image_url"
+                            :alt="product.name"
+                            class="size-11 shrink-0 rounded-lg object-cover ring-1 ring-line"
+                            loading="lazy"
+                        />
+                        <span v-else class="grid size-11 shrink-0 place-items-center rounded-lg bg-muted-surface text-muted">
+                            <Package class="size-4" aria-hidden="true" />
+                        </span>
+                        <div class="min-w-48 flex-1">
                             <p class="truncate text-[13px] font-semibold text-ink">{{ product.name }}</p>
                             <p class="text-[11px] text-muted">
                                 {{ product.category_name }} · {{ product.unit_code }} · {{ product.sku ?? 'sans SKU' }}
@@ -432,6 +513,69 @@ function remove(url: string): void {
                         <AppInput v-model="productForm.slug" label="Slug" :error="productForm.errors.slug" :disabled="!props.can.manage" />
                         <AppInput v-model="productForm.sku" label="SKU" :error="productForm.errors.sku" :disabled="!props.can.manage" />
                     </div>
+
+                    <div>
+                        <label for="product-description" class="mb-1.5 block text-[13px] font-semibold text-ink">
+                            Description
+                        </label>
+                        <textarea
+                            id="product-description"
+                            v-model="productForm.description"
+                            rows="2"
+                            maxlength="2000"
+                            class="w-full rounded-xl border border-line bg-raised px-3 py-2 text-sm text-ink placeholder:text-muted/70 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                            :disabled="!props.can.manage"
+                            placeholder="Ingrédients, allergènes, présentation…"
+                        />
+                        <p v-if="productForm.errors.description" class="mt-1 text-xs text-rose-600">
+                            {{ productForm.errors.description }}
+                        </p>
+                    </div>
+
+                    <div class="rounded-xl border border-line p-3">
+                        <p class="text-[13px] font-semibold text-ink">Photo du plat ou de la boisson</p>
+                        <p class="mt-0.5 text-[11px] leading-5 text-muted">
+                            JPG, PNG ou WebP · 4 Mo maximum. Affichée sur le menu client et la borne.
+                        </p>
+                        <div class="mt-3 flex items-center gap-3">
+                            <img
+                                v-if="productImagePreview"
+                                :src="productImagePreview"
+                                alt="Aperçu de la photo du produit"
+                                class="size-20 shrink-0 rounded-xl object-cover ring-1 ring-line"
+                            />
+                            <span v-else class="grid size-20 shrink-0 place-items-center rounded-xl bg-muted-surface text-muted">
+                                <ImagePlus class="size-6" aria-hidden="true" />
+                            </span>
+                            <div class="flex flex-wrap gap-2">
+                                <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-xs font-semibold text-ink hover:bg-muted-surface">
+                                    <ImagePlus class="size-3.5" aria-hidden="true" />
+                                    {{ productImagePreview ? 'Remplacer' : 'Choisir une photo' }}
+                                    <input
+                                        ref="productImageInput"
+                                        type="file"
+                                        accept="image/jpeg,image/png,image/webp"
+                                        class="sr-only"
+                                        :disabled="!props.can.manage"
+                                        @change="selectProductImage"
+                                    />
+                                </label>
+                                <button
+                                    v-if="productImagePreview"
+                                    type="button"
+                                    class="inline-flex items-center gap-1 rounded-lg border border-line px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-50 dark:hover:bg-rose-950/30"
+                                    :disabled="!props.can.manage"
+                                    @click="removeProductImage"
+                                >
+                                    <X class="size-3.5" aria-hidden="true" />
+                                    Retirer
+                                </button>
+                            </div>
+                        </div>
+                        <p v-if="productForm.errors.image" class="mt-2 text-xs text-rose-600">
+                            {{ productForm.errors.image }}
+                        </p>
+                    </div>
                     <label class="flex flex-wrap items-center gap-4 text-[13px] font-medium text-ink">
                         <span class="flex items-center gap-2"><input v-model="productForm.is_service" type="checkbox" class="size-4 rounded border-line" :disabled="!props.can.manage" /> Prestation</span>
                         <span class="flex items-center gap-2"><input v-model="productForm.track_stock" type="checkbox" class="size-4 rounded border-line" :disabled="!props.can.manage" /> Suivi stock</span>
@@ -445,7 +589,7 @@ function remove(url: string): void {
                             </template>
                             {{ editingProductId !== null ? 'Mettre à jour' : 'Ajouter le produit' }}
                         </AppButton>
-                        <AppButton v-if="editingProductId !== null" size="sm" variant="ghost" @click="editingProductId = null; productForm.reset()">
+                        <AppButton v-if="editingProductId !== null" size="sm" variant="ghost" @click="resetProductForm">
                             Annuler
                         </AppButton>
                     </div>

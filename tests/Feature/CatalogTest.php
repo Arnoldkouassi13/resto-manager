@@ -8,8 +8,10 @@ use App\Support\Catalog\CatalogKeys;
 use App\Support\Catalog\PriceService;
 use Database\Seeders\ReferenceDataSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\BuildsTenantScenario;
 use Tests\TestCase;
@@ -62,6 +64,90 @@ class CatalogTest extends TestCase
                 ->where('context.currency_code', 'XOF')
                 ->has('options.units')
                 ->has('options.establishments'));
+    }
+
+    public function test_manager_can_upload_replace_and_remove_product_image(): void
+    {
+        Storage::fake('public');
+
+        $scenario = $this->buildRestaurantScenario();
+        $tenantId = (int) $scenario['tenant']->id;
+        $unitId = $this->unitId('PC');
+
+        $this->actingAs($scenario['manager'])
+            ->post('/catalog/products', [
+                'name' => 'Jus de bissap',
+                'base_unit_id' => $unitId,
+                'image' => UploadedFile::fake()->image('bissap.jpg', 900, 600),
+                'is_active' => true,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $product = DB::table('products')
+            ->where('tenant_id', $tenantId)
+            ->where('name', 'Jus de bissap')
+            ->first();
+
+        $this->assertNotNull($product);
+
+        $firstPath = (string) $product->image_path;
+
+        $this->assertNotSame('', $firstPath);
+        Storage::disk('public')->assertExists($firstPath);
+
+        $this->actingAs($scenario['manager'])
+            ->get('/catalog')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('products.0.image_url', Storage::disk('public')->url($firstPath))
+                ->etc());
+
+        $this->actingAs($scenario['manager'])
+            ->put('/catalog/products/'.$product->id, [
+                'name' => 'Jus de bissap',
+                'base_unit_id' => $unitId,
+                'image' => UploadedFile::fake()->image('bissap-2.jpg', 600, 600),
+                'is_active' => true,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $secondPath = (string) DB::table('products')->where('id', $product->id)->value('image_path');
+
+        $this->assertNotSame($firstPath, $secondPath);
+        Storage::disk('public')->assertMissing($firstPath);
+        Storage::disk('public')->assertExists($secondPath);
+
+        $this->actingAs($scenario['manager'])
+            ->put('/catalog/products/'.$product->id, [
+                'name' => 'Jus de bissap',
+                'base_unit_id' => $unitId,
+                'remove_image' => true,
+                'is_active' => true,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertNull(DB::table('products')->where('id', $product->id)->value('image_path'));
+        Storage::disk('public')->assertMissing($secondPath);
+    }
+
+    public function test_product_image_must_be_a_supported_image(): void
+    {
+        Storage::fake('public');
+
+        $scenario = $this->buildRestaurantScenario();
+
+        $this->actingAs($scenario['manager'])
+            ->post('/catalog/products', [
+                'name' => 'Faux plat',
+                'base_unit_id' => $this->unitId('PC'),
+                'image' => UploadedFile::fake()->create('facture.pdf', 100, 'application/pdf'),
+            ])
+            ->assertSessionHasErrors('image');
+
+        $this->assertDatabaseMissing('products', ['name' => 'Faux plat']);
     }
 
     public function test_category_slug_is_unique_within_tenant_and_cross_tenant_update_is_rejected(): void

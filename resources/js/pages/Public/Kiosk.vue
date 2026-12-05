@@ -19,6 +19,7 @@ interface Product {
     category_name: string;
     name: string;
     description: string | null;
+    image_url: string | null;
     unit_code: string;
     price_minor: number;
     requires_variant: boolean;

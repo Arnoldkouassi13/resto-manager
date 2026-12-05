@@ -10,6 +10,7 @@ use App\Support\Catalog\AvailabilityService;
 use App\Support\Catalog\PriceService;
 use App\Support\Service\OrderService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use RuntimeException;
@@ -237,6 +238,7 @@ final class PublicOrderingService
                 'p.category_id',
                 'p.name',
                 'p.description',
+                'p.image_path',
                 'p.is_service',
                 'p.track_stock',
                 'c.name as category_name',
@@ -318,6 +320,9 @@ final class PublicOrderingService
                 'category_name' => $product->category_name ?? 'Menu',
                 'name' => (string) $product->name,
                 'description' => $product->description,
+                'image_url' => $product->image_path === null || $product->image_path === ''
+                    ? null
+                    : Storage::disk('public')->url($product->image_path),
                 'unit_code' => (string) $product->unit_code,
                 'price_minor' => $hasBasePrice
                     ? (int) $basePrice['price_minor']

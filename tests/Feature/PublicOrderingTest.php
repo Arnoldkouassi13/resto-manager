@@ -11,6 +11,7 @@ use App\Support\Tenancy\TenantContext;
 use Database\Seeders\ReferenceDataSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\BuildsServiceScenario;
 use Tests\TestCase;
@@ -68,6 +69,39 @@ class PublicOrderingTest extends TestCase
 
         $this->get('/commander/'.$scenario['plateau']->uuid.'?table=inconnu')
             ->assertNotFound();
+    }
+
+    public function test_public_menu_exposes_product_photos(): void
+    {
+        $scenario = $this->buildServiceScenario();
+        $this->enableOrdering($scenario);
+
+        $platPath = 'products/service-plat.jpg';
+        $boissonPath = 'products/service-boisson.jpg';
+
+        DB::table('products')->where('id', $scenario['product_id'])->update(['image_path' => $platPath]);
+        DB::table('products')->where('id', $scenario['second_product_id'])->update(['image_path' => $boissonPath]);
+
+        $expected = [
+            (int) $scenario['product_id'] => Storage::disk('public')->url($platPath),
+            (int) $scenario['second_product_id'] => Storage::disk('public')->url($boissonPath),
+        ];
+
+        $this->get('/commander/'.$scenario['plateau']->uuid)
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Public/Order')
+                ->has('menu.0.products', 2)
+                ->where('menu.0.products', function ($products) use ($expected): bool {
+                    foreach ($products as $product) {
+                        if (($expected[(int) $product['id']] ?? null) !== $product['image_url']) {
+                            return false;
+                        }
+                    }
+
+                    return true;
+                })
+                ->etc());
     }
 
     public function test_public_request_is_created_idempotently_then_accepted_into_an_order(): void

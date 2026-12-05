@@ -33,6 +33,7 @@ interface Product {
     category_name: string;
     name: string;
     description: string | null;
+    image_url: string | null;
     unit_code: string;
     price_minor: number;
     requires_variant: boolean;
@@ -383,9 +384,16 @@ function submit(): void {
                         <article
                             v-for="product in group.products"
                             :key="product.id"
-                            class="grid gap-3 px-5 py-4 sm:grid-cols-[1fr_auto] sm:px-6"
+                            class="flex items-start gap-3 px-5 py-4 sm:px-6"
                         >
-                            <div class="min-w-0 space-y-1">
+                            <img
+                                v-if="product.image_url"
+                                :src="product.image_url"
+                                :alt="product.name"
+                                class="size-20 shrink-0 rounded-xl object-cover ring-1 ring-line"
+                                loading="lazy"
+                            />
+                            <div class="min-w-0 flex-1 space-y-1">
                                 <div class="flex flex-wrap items-center gap-2">
                                     <h3 class="text-[14px] font-semibold text-ink">{{ product.name }}</h3>
                                     <AppBadge v-if="!product.is_available" variant="danger">Indisponible</AppBadge>

@@ -13,6 +13,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -71,6 +72,8 @@ final class CatalogController extends Controller
                 'products.name',
                 'products.slug',
                 'products.sku',
+                'products.description',
+                'products.image_path',
                 'products.is_service',
                 'products.track_stock',
                 'products.is_active',
@@ -100,6 +103,8 @@ final class CatalogController extends Controller
                     'name' => $product->name,
                     'slug' => $product->slug,
                     'sku' => $product->sku,
+                    'description' => $product->description,
+                    'image_url' => $this->imageUrl($product->image_path),
                     'is_service' => (bool) $product->is_service,
                     'track_stock' => (bool) $product->track_stock,
                     'is_active' => (bool) $product->is_active,
@@ -310,6 +315,7 @@ final class CatalogController extends Controller
     {
         $tenantId = $context->requireTenantId();
         $data = $this->validateProduct($request, $tenantId);
+        $imagePath = $this->storeProductImage($request);
 
         $id = DB::table('products')->insertGetId([
             'tenant_id' => $tenantId,
@@ -319,6 +325,7 @@ final class CatalogController extends Controller
             'slug' => $this->slug($data['slug'], $data['name'], 'produit'),
             'sku' => $data['sku'],
             'description' => $data['description'],
+            'image_path' => $imagePath,
             'is_service' => (bool) ($data['is_service'] ?? false),
             'track_stock' => (bool) ($data['track_stock'] ?? true),
             'is_active' => (bool) ($data['is_active'] ?? true),
@@ -326,7 +333,11 @@ final class CatalogController extends Controller
             'updated_at' => now(),
         ]);
 
-        $this->audit->log('catalog.product_created', null, [], $data, [
+        $auditData = $data;
+        unset($auditData['image'], $auditData['remove_image']);
+        $auditData['image_path'] = $imagePath;
+
+        $this->audit->log('catalog.product_created', null, [], $auditData, [
             'tenant_id' => $tenantId,
             'product_id' => $id,
         ], 'Produit créé.');
@@ -344,6 +355,19 @@ final class CatalogController extends Controller
         }
 
         $data = $this->validateProduct($request, $tenantId, $product);
+        $imagePath = $existing->image_path;
+
+        if ($request->hasFile('image')) {
+            $imagePath = $this->storeProductImage($request);
+
+            if ($existing->image_path !== null) {
+                Storage::disk('public')->delete($existing->image_path);
+            }
+        } elseif ($request->boolean('remove_image') && $existing->image_path !== null) {
+            Storage::disk('public')->delete($existing->image_path);
+            $imagePath = null;
+        }
+
         $newValues = [
             'category_id' => $data['category_id'],
             'base_unit_id' => (int) $data['base_unit_id'],
@@ -351,6 +375,7 @@ final class CatalogController extends Controller
             'slug' => $this->slug($data['slug'], $data['name'], 'produit'),
             'sku' => $data['sku'],
             'description' => $data['description'],
+            'image_path' => $imagePath,
             'is_service' => (bool) ($data['is_service'] ?? false),
             'track_stock' => (bool) ($data['track_stock'] ?? false),
             'is_active' => (bool) ($data['is_active'] ?? false),
@@ -668,6 +693,8 @@ final class CatalogController extends Controller
             'slug' => ['nullable', 'string', 'max:160', 'regex:/^[a-z0-9-]+$/', $slugRule],
             'sku' => ['nullable', 'string', 'max:80', $skuRule],
             'description' => ['nullable', 'string', 'max:2000'],
+            'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
+            'remove_image' => ['boolean'],
             'is_service' => ['boolean'],
             'track_stock' => ['boolean'],
             'is_active' => ['boolean'],
@@ -792,6 +819,22 @@ final class CatalogController extends Controller
             'created_at' => now(),
             'updated_at' => now(),
         ];
+    }
+
+    private function storeProductImage(Request $request): ?string
+    {
+        if (! $request->hasFile('image')) {
+            return null;
+        }
+
+        $path = $request->file('image')->store('products', 'public');
+
+        return is_string($path) ? $path : null;
+    }
+
+    private function imageUrl(?string $path): ?string
+    {
+        return $path === null || $path === '' ? null : Storage::disk('public')->url($path);
     }
 
     private function slug(?string $value, string $name, string $fallback): string
